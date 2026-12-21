@@ -41,6 +41,15 @@ check(
   true
 );
 check(
+  "Chrome headless qui ne masque pas son user-agent -> détecté",
+  isLikelyAutomatedClient({
+    webdriver: false,
+    userAgent:
+      "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 HeadlessChrome/131.0.0.0 Safari/537.36",
+  }),
+  true
+);
+check(
   "navigateur humain (Chrome desktop) -> non détecté",
   isLikelyAutomatedClient({
     webdriver: false,
