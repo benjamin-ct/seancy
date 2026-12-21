@@ -120,7 +120,7 @@ export function requestSpike(u: Usage): QuotaAlert | null {
   return {
     key: `cf:spike:${u.day}`,
     level: "warn",
-    text: `Cloudflare : pic de requêtes des Workers aujourd'hui (${k(today)}, ~${k(usual)} un jour habituel), sans doute un robot. Voir Cloudflare › seancy.com › Sécurité › Analytics, trafic par user-agent`,
+    text: `Cloudflare : pic de requêtes des Workers aujourd'hui (${k(today)}${before.length ? `, ~${k(usual)} un jour habituel` : ""}), sans doute un robot. Voir Cloudflare › seancy.com › Sécurité › Analytics, trafic par user-agent`,
   };
 }
 

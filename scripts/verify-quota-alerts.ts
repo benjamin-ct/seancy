@@ -147,6 +147,21 @@ check(
     null
   );
   check("Sans historique (tests précédents) : rien", requestSpike(usage({})), null);
+  check(
+    "Sans jour précédent : alerte sans comparaison",
+    requestSpike(
+      usage(
+        {},
+        {
+          day: "2026-12-19",
+          history: [
+            { date: "2026-12-19", requests: 200_000, errors: 0, neurons: 0, rowsWritten: 0 },
+          ],
+        }
+      )
+    )?.text.includes("habituel"),
+    false
+  );
 }
 
 {

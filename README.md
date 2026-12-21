@@ -383,7 +383,7 @@ l'autre fait l'action de la colonne (envoi à Claude, annulation, validation, re
   les règles WAF de la zone seancy.com (Cloudflare › Sécurité › Règles personnalisées) : la liste `BLOCKED_BOTS`, et
   tout robot vérifié par Cloudflare qui n'est ni un moteur de recherche connu, ni un aperçu de lien, ni un outil de
   surveillance. Ajouter un robot à `BLOCKED_BOTS` : l'ajouter aussi à la règle « Robots ». Le réglage « AI training »
-  de Cloudflare bloque en plus les robots d'entraînement d'IA. Un pic de requêtes des Workers dans la journée (plus de
+  de Cloudflare bloque en plus les robots d'entraînement d'IA. Un pic de requêtes des Workers dans la journée (au moins
   150 000 et 3 fois un jour habituel) est notifié aux administrateurs (`worker/quota-alerts.ts`).
 - **Scan de secrets** : [gitleaks](https://github.com/gitleaks/gitleaks) tourne sur chaque PR (`.github/workflows/ci.yml`, job `secrets-scan`). Les quelques faux positifs connus (clé "site" reCAPTCHA, publique par conception ; clés `localStorage` type `seancy.*` ; valeurs d'exemple du README) sont documentés et exclus dans `.gitleaks.toml`.
 - Détail complet des mécanismes vérifiés après la migration TypeScript : voir le debrief de migration (fourni séparément, pas commité dans ce README pour rester concis).
