@@ -379,6 +379,12 @@ l'autre fait l'action de la colonne (envoi à Claude, annulation, validation, re
 
 - **Isolation entre comptes** : `PUT`/`GET /api/library` déterminent toujours le compte à partir du cookie de session (jointure `sessions` ↔ `users` en base), jamais d'un identifiant fourni par le client. Voir le commentaire au-dessus de `handleGetLibrary`/`handlePutLibrary` dans `worker/index.ts`.
 - **Rate-limiting, validation de schéma, en-têtes HTTP, proxy TMDB** : voir `worker/rate-limit.ts`, `worker/validate.ts`, `public/_headers`.
+- **Robots** : `robots.txt` (`worker/robots.ts`) ne retient que les robots qui le lisent. Les autres sont arrêtés par
+  les règles WAF de la zone seancy.com (Cloudflare › Sécurité › Règles personnalisées) : la liste `BLOCKED_BOTS`, et
+  tout robot vérifié par Cloudflare qui n'est ni un moteur de recherche connu, ni un aperçu de lien, ni un outil de
+  surveillance. Ajouter un robot à `BLOCKED_BOTS` : l'ajouter aussi à la règle « Robots ». Le réglage « AI training »
+  de Cloudflare bloque en plus les robots d'entraînement d'IA. Un pic de requêtes des Workers dans la journée (au moins
+  150 000 et 3 fois un jour habituel) est notifié aux administrateurs (`worker/quota-alerts.ts`).
 - **Scan de secrets** : [gitleaks](https://github.com/gitleaks/gitleaks) tourne sur chaque PR (`.github/workflows/ci.yml`, job `secrets-scan`). Les quelques faux positifs connus (clé "site" reCAPTCHA, publique par conception ; clés `localStorage` type `seancy.*` ; valeurs d'exemple du README) sont documentés et exclus dans `.gitleaks.toml`.
 - Détail complet des mécanismes vérifiés après la migration TypeScript : voir le debrief de migration (fourni séparément, pas commité dans ce README pour rester concis).
 

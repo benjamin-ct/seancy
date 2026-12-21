@@ -2,7 +2,8 @@
 // du tableau de bord) : volumes inclus du forfait Cloudflare qui approchent de
 // leur fin (80 %, ou épuisés avant la remise à zéro au rythme actuel) ou sont
 // épuisés, neurones Workers AI gratuits du jour, et fenêtres du quota de
-// l'abonnement Claude (80 % ou alerte de Claude, puis atteint). Chaque alerte a
+// l'abonnement Claude (80 % ou alerte de Claude, puis atteint), et pic de
+// requêtes du jour (robot qui aspire le site). Chaque alerte a
 // une clé propre à sa période : envoyée une seule fois (meta « quotaAlerts »,
 // worker/tickets.ts). Logique pure : vérifiée par scripts/verify-quota-alerts.ts.
 import { PAID, type Usage } from "./cloudflare-usage.ts";
@@ -70,6 +71,10 @@ export function cloudflareAlerts(u: Usage, now = Date.now()): QuotaAlert[] {
       });
     }
   }
+  const spike = requestSpike(u);
+  if (spike) {
+    out.push(spike);
+  }
   const ai = u.neurons / PAID.neuronsPerDay.included;
   if (ai >= 0.8) {
     out.push({
@@ -82,6 +87,41 @@ export function cloudflareAlerts(u: Usage, now = Date.now()): QuotaAlert[] {
     });
   }
   return out;
+}
+
+/** Seuils du pic de requêtes : au moins SPIKE_MIN dans la journée, et SPIKE_FACTOR fois un jour habituel. */
+export const SPIKE_MIN = 150_000;
+export const SPIKE_FACTOR = 3;
+
+/**
+ * Pic de requêtes des Workers dans la journée en cours (UTC, même incomplète) :
+ * plus de SPIKE_MIN et plus de SPIKE_FACTOR fois la médiane des jours
+ * précédents. La médiane ignore un pic récent qui fausserait une moyenne. En
+ * déc. 2026, ExaSearchBot est passé de ~70 000 à 235 000 requêtes par jour,
+ * puis 900 000, sans que l'alerte sur le rythme du mois ne parte assez tôt.
+ */
+export function requestSpike(u: Usage): QuotaAlert | null {
+  const history = u.history ?? [];
+  const today = history.find((d) => d.date === u.day)?.requests ?? 0;
+  const before = history
+    .filter((d) => d.date < u.day)
+    .map((d) => d.requests)
+    .sort((a, b) => a - b);
+  const mid = before.length >> 1;
+  const usual = !before.length
+    ? 0
+    : before.length % 2
+      ? before[mid]
+      : Math.round((before[mid - 1] + before[mid]) / 2);
+  if (today < SPIKE_MIN || today < usual * SPIKE_FACTOR) {
+    return null;
+  }
+  const k = (n: number) => `${Math.round(n / 1000)} k`;
+  return {
+    key: `cf:spike:${u.day}`,
+    level: "warn",
+    text: `Cloudflare : pic de requêtes des Workers aujourd'hui (${k(today)}${before.length ? `, ~${k(usual)} un jour habituel` : ""}), sans doute un robot. Voir Cloudflare › seancy.com › Sécurité › Analytics, trafic par user-agent`,
+  };
 }
 
 /** Fenêtres du quota de l'abonnement Claude (dernier relevé de chacune, encore valable). */
