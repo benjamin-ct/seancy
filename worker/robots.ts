@@ -67,6 +67,7 @@ export const BLOCKED_BOTS = [
   "BLEXBot",
   "DataForSeoBot",
   "Barkrowler",
+  // Petits moteurs sans audience en France, connus pour crawler en rafale
   "SeekportBot",
   "PetalBot",
   // Vus en rafale dans les journaux du Worker

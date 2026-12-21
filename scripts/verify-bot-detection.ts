@@ -88,11 +88,15 @@ const prod = robotsTxt("https://seancy.com", "seancy.com");
 check("robots.txt : AhrefsBot exclu de tout le site", rulesFor(prod, "AhrefsBot"), ["Disallow: /"]);
 check("robots.txt : GPTBot exclu de tout le site", rulesFor(prod, "GPTBot"), ["Disallow: /"]);
 check("robots.txt : ShapBot exclu de tout le site", rulesFor(prod, "ShapBot"), ["Disallow: /"]);
-check(
-  "robots.txt : Googlebot garde les fiches et l'API",
-  rulesFor(prod, "Googlebot").some((r) => /Disallow: \/(media|api|$)/.test(r)),
-  false
-);
+check("robots.txt : Googlebot garde les fiches et l'API", rulesFor(prod, "Googlebot"), [
+  "Disallow: /profil",
+  "Disallow: /connexion",
+  "Disallow: /auth/",
+  "Disallow: /recherche",
+  "Disallow: /tickets",
+  "Disallow: /aleatoire",
+  "Crawl-delay: 10",
+]);
 check(
   "robots.txt : /aleatoire (titres au hasard) exclu pour Googlebot",
   rulesFor(prod, "Googlebot").includes("Disallow: /aleatoire"),
