@@ -1,11 +1,17 @@
 import { useTranslation } from "react-i18next";
 import { logoUrl } from "../../../core/api/tmdb.ts";
 import { useFavoriteProviders } from "../../../core/context/FavoriteProvidersContext.tsx";
-import type { RegionWatchProviders, WatchProviderEntry } from "../../../core/types/tmdb.ts";
+import type {
+  Network,
+  RegionWatchProviders,
+  WatchProviderEntry,
+} from "../../../core/types/tmdb.ts";
 import styles from "./WhereToWatch.module.css";
 
 interface WhereToWatchProps {
   providers: RegionWatchProviders | null;
+  /** Diffuseurs d'origine (séries uniquement), voir le repli plus bas. */
+  networks?: Network[];
   regionName: string | null;
   className?: string;
 }
@@ -13,7 +19,17 @@ interface WhereToWatchProps {
 // « Où le voir » (nouvelle DA) : deux groupes, « En abonnement » et
 // « Location ou achat » (une plateforme qui loue ET vend n'apparaît qu'une
 // fois), avec un badge « Chez vous » sur les plateformes de l'utilisateur.
-export default function WhereToWatch({ providers, regionName, className }: WhereToWatchProps) {
+//
+// Série sans aucune plateforme connue dans la région (JustWatch a souvent du
+// retard sur une nouveauté) : repli sur le diffuseur d'origine donné par TMDB
+// (`networks`), présenté comme tel. Il peut être différent dans la région de
+// l'utilisateur : jamais de plateforme locale devinée à partir de lui.
+export default function WhereToWatch({
+  providers,
+  networks,
+  regionName,
+  className,
+}: WhereToWatchProps) {
   const { t } = useTranslation();
   const { isFavoriteProvider } = useFavoriteProviders();
 
@@ -26,6 +42,8 @@ export default function WhereToWatch({ providers, regionName, className }: Where
     seen.add(p.provider_id);
     return true;
   });
+  const noProvider = flatrate.length === 0 && rentOrBuy.length === 0;
+  const broadcasters = noProvider ? (networks ?? []).filter((n) => n.name) : [];
 
   function group(label: string, items: WatchProviderEntry[]) {
     if (items.length === 0) {
@@ -73,7 +91,25 @@ export default function WhereToWatch({ providers, regionName, className }: Where
           </span>
         )}
       </h2>
-      {flatrate.length === 0 && rentOrBuy.length === 0 ? (
+      {broadcasters.length > 0 ? (
+        <>
+          <p className={`${styles.empty} ${styles.emptyLead}`}>
+            {regionName
+              ? t("detailPage.noKnownPlatform", { region: regionName })
+              : t("detailPage.noKnownPlatformGeneric")}
+          </p>
+          <div className={styles.group}>
+            <h3 className={styles.groupTitle}>{t("detailPage.originalBroadcaster")}</h3>
+            <ul className={styles.list}>
+              {broadcasters.map((n) => (
+                <li key={n.id} className={`${styles.provider} ${styles.providerTextOnly}`}>
+                  <span className={styles.name}>{n.name}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </>
+      ) : noProvider ? (
         <p className={styles.empty}>
           {regionName
             ? t("providerBadges.unavailable", { region: regionName })
@@ -86,7 +122,9 @@ export default function WhereToWatch({ providers, regionName, className }: Where
         </>
       )}
       <p className={styles.note}>
-        {t("detailPage.noStreamingNote")}
+        {broadcasters.length > 0
+          ? t("detailPage.originalBroadcasterNote")
+          : t("detailPage.noStreamingNote")}
         {providers?.link && (
           <>
             {" "}

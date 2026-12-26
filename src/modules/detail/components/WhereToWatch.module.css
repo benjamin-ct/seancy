@@ -57,6 +57,11 @@
   background: var(--surface-2);
 }
 
+/* Diffuseur d'origine : nom seul, sans logo à gauche. */
+.providerTextOnly {
+  padding: 9px 12px;
+}
+
 .providerYours {
   border-color: color-mix(in oklch, var(--ok) 55%, transparent);
 }
@@ -93,6 +98,11 @@
 
 .empty {
   color: var(--muted);
+}
+
+/* Suivi du diffuseur d'origine (série sans plateforme connue). */
+.emptyLead {
+  margin-bottom: 18px;
 }
 
 .note {
