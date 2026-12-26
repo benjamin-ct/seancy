@@ -1450,6 +1450,7 @@ export async function deleteUserAccount(db: D1Database, userId: number): Promise
     db.prepare("DELETE FROM favorite_provider_prefs WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM favorite_language_prefs WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM favorite_country_prefs WHERE user_id = ?").bind(userId),
+    db.prepare("DELETE FROM user_integrations WHERE user_id = ?").bind(userId),
     db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
     // magic_links est indexé par email, pas par user_id : la sous-requête
     // doit s'exécuter avant la suppression de la ligne users ci-dessous.

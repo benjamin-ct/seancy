@@ -1,11 +1,18 @@
 // Tests des intégrations Jellyfin / Radarr / Sonarr (src/core/integrations/) :
-// adresse saisie, plan d'import, et clients HTTP contre de faux serveurs locaux.
+// adresse saisie, plan d'import, synchronisation avec le compte, chiffrement
+// (worker/secret-box.ts), et clients HTTP contre de faux serveurs locaux.
 // Script autonome (pas de framework de test dans ce repo), comme les autres
 // scripts verify:*.
 
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { addToArr, getArrStatus, loadArrChoices } from "../src/core/integrations/arr.ts";
+import {
+  cleanConnection,
+  cleanIntegrations,
+  mergeAccount,
+  type ArrConnection,
+} from "../src/core/integrations/connections.ts";
 import { isSeriesComplete, planImport } from "../src/core/integrations/importPlan.ts";
 import {
   connectJellyfin,
@@ -17,6 +24,7 @@ import {
 import { errorKind } from "../src/core/integrations/request.ts";
 import { parseServerUrl } from "../src/core/integrations/serverUrl.ts";
 import type { LibraryItem } from "../src/core/types/library.ts";
+import { seal, unseal, usableSecret } from "../worker/secret-box.ts";
 
 let passed = 0;
 let failed = 0;
@@ -65,6 +73,106 @@ for (const [raw, expected] of [
   const result = parseServerUrl(raw);
   check(`adresse « ${raw} »`, result.ok ? result.url : result.reason, expected);
 }
+
+// Serveurs enregistrés sur le compte --------------------------------------
+
+const radarr: ArrConnection = {
+  url: "https://radarr.exemple.fr",
+  apiKey: "cle",
+  qualityProfileId: 4,
+  rootFolderPath: "/films",
+  searchOnAdd: true,
+  monitor: "all",
+};
+const jellyfin = {
+  url: "https://jellyfin.exemple.fr",
+  token: "jeton",
+  deviceId: "appareil",
+  userId: "u1",
+  userName: "Léa",
+  serverId: "srv",
+  serverName: "Salon",
+};
+
+check("serveur : champs inconnus retirés", cleanConnection("radarr", { ...radarr, x: 1 }), radarr);
+check("Jellyfin : relu tel quel", cleanConnection("jellyfin", jellyfin), jellyfin);
+for (const [name, change] of [
+  ["sans clé", { apiKey: "" }],
+  ["adresse javascript:", { url: "javascript:alert(1)" }],
+  ["adresse avec identifiants", { url: "https://a:b@exemple.fr" }],
+  ["profil qui n'est pas un nombre", { qualityProfileId: "4" }],
+  ["dossier trop long", { rootFolderPath: "x".repeat(2000) }],
+] as const) {
+  check(`serveur refusé : ${name}`, cleanConnection("radarr", { ...radarr, ...change }), null);
+}
+check(
+  "stockage abîmé : seul le serveur valable est gardé",
+  cleanIntegrations({ radarr, sonarr: "?", jellyfin: { url: "https://exemple.fr" }, autre: {} }),
+  { radarr }
+);
+
+const moved = { ...radarr, url: "https://nouveau.exemple.fr" };
+const account = (connections: object, unreadable: "radarr"[] = []) => ({ connections, unreadable });
+check(
+  "nouvel appareil : reprend les serveurs du compte",
+  mergeAccount({}, [], account({ jellyfin, radarr })),
+  { integrations: { jellyfin, radarr }, pending: [] }
+);
+check(
+  "serveur modifié ou retiré ailleurs : le compte fait foi",
+  mergeAccount({ jellyfin, radarr }, [], account({ radarr: moved })),
+  { integrations: { radarr: moved }, pending: [] }
+);
+check(
+  "ajout pas encore envoyé : gardé",
+  mergeAccount({ radarr: moved }, ["radarr"], account({ jellyfin, radarr })),
+  { integrations: { jellyfin, radarr: moved }, pending: ["radarr"] }
+);
+check(
+  "retrait pas encore envoyé : ne revient pas",
+  mergeAccount({}, ["radarr"], account({ radarr })),
+  { integrations: {}, pending: ["radarr"] }
+);
+check(
+  "clé de chiffrement changée : l'appareil renvoie sa copie",
+  mergeAccount({ radarr }, [], account({}, ["radarr"])),
+  { integrations: { radarr }, pending: ["radarr"] }
+);
+check(
+  "clé de chiffrement changée, rien sur l'appareil",
+  mergeAccount({}, [], account({}, ["radarr"])),
+  { integrations: {}, pending: [] }
+);
+check(
+  "même contenu : même objet, la fiche ouverte ne recharge pas",
+  mergeAccount({ radarr }, [], account({ radarr: { ...radarr } })).integrations.radarr === radarr,
+  true
+);
+
+const secret = "k".repeat(32);
+const sealed = await seal(secret, "clé d'API", "integration:1:radarr");
+check("chiffrement : relu", await unseal(secret, sealed, "integration:1:radarr"), "clé d'API");
+check(
+  "chiffrement : jamais deux fois le même résultat",
+  sealed === (await seal(secret, "clé d'API", "integration:1:radarr")),
+  false
+);
+check(
+  "chiffrement : illisible depuis un autre compte",
+  await unseal(secret, sealed, "integration:2:radarr"),
+  null
+);
+check(
+  "chiffrement : illisible avec un autre secret",
+  await unseal("z".repeat(32), sealed, "integration:1:radarr"),
+  null
+);
+check("chiffrement : valeur abîmée", await unseal(secret, "v1.???", "integration:1:radarr"), null);
+check(
+  "secret : absent, trop court, collé avec un retour à la ligne",
+  [usableSecret(undefined), usableSecret("court"), usableSecret(`${secret}\n`)],
+  [null, null, secret]
+);
 
 // Plan d'import -----------------------------------------------------------
 

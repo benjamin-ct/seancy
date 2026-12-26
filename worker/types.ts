@@ -47,6 +47,9 @@ export interface Env {
   DEBUG_TRIGGER_KEY?: string;
   RESEND_API_KEY?: string;
   RECAPTCHA_SECRET_KEY?: string;
+  /** Chiffre les serveurs personnels reliés aux comptes (worker/integrations.ts),
+   * 32 caractères au moins. Absent : ils restent sur l'appareil. */
+  INTEGRATIONS_KEY?: string;
   // DSN Sentry (projet "Cloudflare Workers"/JavaScript) — voir worker/sentry.ts
   // et logger.ts. Un DSN Sentry n'est pas un secret confidentiel par nature
   // (conçu pour être exposé côté client), mais il vit en Secret ici comme

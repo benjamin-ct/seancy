@@ -148,6 +148,14 @@
   margin-top: 3px;
 }
 
+.syncNotice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 16px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .bar > span {
     transition: none;

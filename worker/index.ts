@@ -80,6 +80,17 @@ import {
 import { computeAndStorePosterThumbhash } from "./images/posterThumbhash.ts";
 import { getTonightSuggestions, skipTonightSuggestion } from "./ai-suggestions.ts";
 import { isMediaType } from "../src/core/validation/mediaType.ts";
+import {
+  cleanConnection,
+  INTEGRATION_NAMES,
+  isIntegrationName,
+} from "../src/core/integrations/connections.ts";
+import {
+  deleteIntegrationForUser,
+  getIntegrationsForUser,
+  setIntegrationForUser,
+} from "./integrations.ts";
+import { usableSecret } from "./secret-box.ts";
 import { sendPush, ExpiredSubscriptionError } from "./push.ts";
 import {
   isValidEmail,
@@ -1854,7 +1865,15 @@ async function handleExportAccount(request: Request, env: Env): Promise<Response
   if (!data) {
     return json({ error: "Non connecté." }, 401);
   }
-  return new Response(JSON.stringify(data, null, 2), {
+  // Serveurs reliés : leur adresse seulement. Un fichier téléchargé traîne,
+  // et les clés se retrouvent sur les serveurs eux-mêmes.
+  const secret = usableSecret(env.INTEGRATIONS_KEY);
+  const connected = secret ? await getIntegrationsForUser(env.DB, secret, user.id) : null;
+  const integrations = INTEGRATION_NAMES.flatMap((service) => {
+    const url = connected?.connections[service]?.url;
+    return url ? [{ service, url }] : [];
+  });
+  return new Response(JSON.stringify({ ...data, integrations }, null, 2), {
     status: 200,
     headers: {
       "content-type": "application/json; charset=utf-8",
@@ -2589,6 +2608,64 @@ async function handlePutFavoriteCountries(request: Request, env: Env): Promise<R
   const merge = (body as { merge?: unknown })?.merge === true;
   await replaceFavoriteCountriesForUser(env.DB, user.id, countryCodes, merge);
   publishToUser(request, user.id, { type: "favorite-countries" });
+  return json({ ok: true });
+}
+
+// Serveurs personnels reliés ------------------------------------------------
+//
+// Même garde IDOR que handleGetLibrary/handlePutLibrary : user.id vient
+// uniquement du cookie de session, jamais du corps de la requête.
+const INTEGRATIONS_UNAVAILABLE_RESPONSE = (): Response =>
+  json({ error: "Enregistrement des serveurs reliés pas encore réglé." }, 503);
+
+async function handleGetIntegrations(request: Request, env: Env): Promise<Response> {
+  const user = await requireUser(request, env);
+  if (user instanceof Response) {
+    return user;
+  }
+  const secret = usableSecret(env.INTEGRATIONS_KEY);
+  if (!secret) {
+    return INTEGRATIONS_UNAVAILABLE_RESPONSE();
+  }
+  return json(await getIntegrationsForUser(env.DB, secret, user.id));
+}
+
+// PUT relie ou modifie un serveur, DELETE le retire de tous les appareils.
+async function handleWriteIntegration(request: Request, env: Env, name: string): Promise<Response> {
+  const user = await requireUser(request, env);
+  if (user instanceof Response) {
+    return user;
+  }
+  if (!isIntegrationName(name)) {
+    return json({ error: "Service inconnu." }, 404);
+  }
+  if (
+    !(await checkBindingRateLimit(
+      env.LIBRARY_WRITE_RATE_LIMITER,
+      `integrations:user:${user.id}`,
+      new URL(request.url).hostname
+    ))
+  ) {
+    return RATE_LIMIT_RESPONSE();
+  }
+  if (request.method === "DELETE") {
+    await deleteIntegrationForUser(env.DB, user.id, name);
+  } else {
+    const secret = usableSecret(env.INTEGRATIONS_KEY);
+    if (!secret) {
+      return INTEGRATIONS_UNAVAILABLE_RESPONSE();
+    }
+    if (writeBodyTooLarge(request)) {
+      return BODY_TOO_LARGE_RESPONSE();
+    }
+    const connection = cleanConnection(name, await readJsonObject(request));
+    if (!connection) {
+      return json({ error: "Serveur invalide." }, 400);
+    }
+    await setIntegrationForUser(env.DB, secret, user.id, name, connection);
+  }
+  // Sans payload : une clé ne circule que dans la réponse à l'appareil qui la demande.
+  publishToUser(request, user.id, { type: "integrations" });
   return json({ ok: true });
 }
 
@@ -3566,6 +3643,15 @@ async function routeRequest(
 
   if (url.pathname === "/api/favorite-countries" && request.method === "PUT") {
     return handlePutFavoriteCountries(request, env);
+  }
+
+  if (url.pathname === "/api/integrations" && request.method === "GET") {
+    return handleGetIntegrations(request, env);
+  }
+
+  const integrationMatch = url.pathname.match(/^\/api\/integrations\/([a-z]+)$/);
+  if (integrationMatch && (request.method === "PUT" || request.method === "DELETE")) {
+    return handleWriteIntegration(request, env, integrationMatch[1]);
   }
 
   if (url.pathname === "/api/locale" && request.method === "GET") {

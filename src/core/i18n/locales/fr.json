@@ -131,8 +131,13 @@
   },
   "integrationsPage": {
     "lead": "Reliez vos propres serveurs à Seancy\u00a0: retrouvez ce que vous avez déjà vu, et ajoutez un titre depuis sa fiche.",
-    "privacy": "Votre navigateur parle directement à vos serveurs. Leurs adresses, clés et jetons restent sur cet appareil, ne sont jamais envoyés à Seancy et sont effacés quand vous vous déconnectez. À refaire sur chaque appareil.",
-    "network": "Votre serveur doit être joignable depuis cet appareil, de préférence en https. Une adresse locale en http (comme 192.168.1.10) ne marche que sur Chrome et Edge, après avoir accepté l'accès au réseau local.",
+    "privacy": "Vos serveurs sont enregistrés sur votre compte, clés et jetons chiffrés, et vous suivent sur tous vos appareils. En retirer un le retire partout. Seul votre navigateur leur parle, Seancy ne les appelle jamais.",
+    "sync": {
+      "failed": "La synchronisation avec votre compte n'a pas abouti. Vos changements restent sur cet appareil en attendant.",
+      "unavailable": "L'enregistrement sur votre compte n'est pas disponible pour le moment. Vos serveurs restent sur cet appareil.",
+      "retry": "Réessayer"
+    },
+    "network": "Votre serveur doit être joignable depuis l'appareil que vous utilisez, de préférence en https. Une adresse locale en http (comme 192.168.1.10) ne marche que sur Chrome et Edge, après avoir accepté l'accès au réseau local.",
     "url": "Adresse du serveur",
     "username": "Nom d'utilisateur",
     "password": "Mot de passe",
@@ -859,7 +864,7 @@
       },
       "personalServers": {
         "label": "Serveurs personnels",
-        "text": " (si vous en reliez dans Réglages → Intégrations)\u00a0: l'adresse de vos serveurs Jellyfin, Radarr ou Sonarr et leur clé ou jeton d'accès sont gardés uniquement dans votre navigateur, qui les appelle directement. Nous ne les recevons pas, et ils sont effacés de l'appareil quand vous vous déconnectez. Seuls les titres que vous choisissez d'importer depuis Jellyfin (films et épisodes vus, avec leur date de visionnage) rejoignent votre bibliothèque personnelle."
+        "text": " (si vous en reliez dans Réglages → Intégrations)\u00a0: l'adresse de vos serveurs Jellyfin, Radarr ou Sonarr, leur clé ou jeton d'accès, le nom de votre compte Jellyfin et vos choix d'ajout sont enregistrés sur votre compte, pour vous suivre sur vos appareils. Ils sont chiffrés dans notre base de données et ne servent qu'à cela. Seul votre navigateur appelle ces serveurs, et votre mot de passe Jellyfin n'est jamais enregistré. Retirer un serveur efface aussitôt ce que nous gardons sur lui. Si vous lancez l'import depuis Jellyfin, tous les films et épisodes que vous y avez vus rejoignent votre bibliothèque personnelle, avec leur date de visionnage."
       },
       "technical": {
         "label": "Données techniques",

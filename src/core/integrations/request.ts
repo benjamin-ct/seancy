@@ -1,7 +1,7 @@
-// Appel d'un serveur personnel depuis le navigateur. Rien ne passe par le
-// Worker de Seancy : l'adresse, la clé et les réponses restent entre l'appareil
-// et le serveur de l'utilisateur. Pour la même raison, ces erreurs ne sont
-// jamais envoyées au journal (logger.ts → Sentry).
+// Appel d'un serveur personnel depuis le navigateur, sans passer par le Worker
+// de Seancy : il garde l'adresse et la clé (accountSync.ts), mais n'appelle
+// jamais ces serveurs. Ces erreurs ne sont pas envoyées au journal (logger.ts →
+// Sentry), qui n'a pas à savoir où se trouve le serveur de l'utilisateur.
 
 export type IntegrationErrorKind =
   /** Serveur injoignable, contenu mixte ou CORS : le navigateur ne dit pas lequel. */

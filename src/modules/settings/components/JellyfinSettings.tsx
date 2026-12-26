@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useLibrary } from "../../../core/context/LibraryContext.tsx";
+import type { JellyfinConnection } from "../../../core/integrations/connections.ts";
 import {
   connectJellyfin,
   forgetJellyfinTitles,
   logoutJellyfin,
-  type JellyfinConnection,
 } from "../../../core/integrations/jellyfin.ts";
 import { saveIntegration, useIntegrations } from "../../../core/integrations/store.ts";
 import { SettingsRow } from "../../profile/components/SettingsGroup.tsx";

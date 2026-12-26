@@ -2,6 +2,7 @@
 // Appels directs du navigateur, voir request.ts.
 import type { EpisodeRef } from "../types/library.ts";
 import type { MediaType } from "../types/tmdb.ts";
+import type { JellyfinConnection } from "./connections.ts";
 import {
   asNumber,
   asRecord,
@@ -10,17 +11,6 @@ import {
   IntegrationError,
   requestJson,
 } from "./request.ts";
-
-export interface JellyfinConnection {
-  url: string;
-  /** Jeton de session donné par Jellyfin ; le mot de passe n'est jamais gardé. */
-  token: string;
-  deviceId: string;
-  userId: string;
-  userName: string;
-  serverId: string;
-  serverName: string;
-}
 
 export interface JellyfinTitle {
   itemId: string;

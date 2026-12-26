@@ -1,14 +1,12 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import Icon from "../../../shared/components/Icon/Icon.tsx";
+import { loadArrChoices, type ArrApp, type ArrChoices } from "../../../core/integrations/arr.ts";
 import {
-  loadArrChoices,
   SONARR_MONITOR_OPTIONS,
-  type ArrApp,
-  type ArrChoices,
   type ArrConnection,
   type SonarrMonitor,
-} from "../../../core/integrations/arr.ts";
+} from "../../../core/integrations/connections.ts";
 import { saveIntegration, useIntegrations } from "../../../core/integrations/store.ts";
 import { SettingsRow } from "../../profile/components/SettingsGroup.tsx";
 import accountStyles from "../../profile/components/AccountSettings.module.css";

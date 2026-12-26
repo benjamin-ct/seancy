@@ -1,5 +1,6 @@
 // Client Radarr (films, 3 et suivants) et Sonarr (séries, 4 et suivants) : même
 // API v3 et même clé. Appels directs du navigateur, voir request.ts.
+import type { ArrConnection, ArrServer } from "./connections.ts";
 import {
   asNumber,
   asRecord,
@@ -10,24 +11,6 @@ import {
 } from "./request.ts";
 
 export type ArrApp = "radarr" | "sonarr";
-
-/** Ce que Sonarr surveille quand on ajoute une série. */
-export const SONARR_MONITOR_OPTIONS = ["all", "future", "firstSeason", "none"] as const;
-export type SonarrMonitor = (typeof SONARR_MONITOR_OPTIONS)[number];
-
-export interface ArrServer {
-  url: string;
-  apiKey: string;
-}
-
-export interface ArrConnection extends ArrServer {
-  qualityProfileId: number;
-  rootFolderPath: string;
-  /** Lancer la recherche dès l'ajout. */
-  searchOnAdd: boolean;
-  /** Sonarr seulement. */
-  monitor: SonarrMonitor;
-}
 
 export interface ArrChoices {
   qualityProfiles: { id: number; name: string }[];

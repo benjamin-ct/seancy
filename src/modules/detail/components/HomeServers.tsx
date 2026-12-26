@@ -5,15 +5,14 @@ import {
   addToArr,
   getArrStatus,
   type ArrApp,
-  type ArrConnection,
   type ArrStatus,
 } from "../../../core/integrations/arr.ts";
+import type { ArrConnection, JellyfinConnection } from "../../../core/integrations/connections.ts";
 import {
   forgetJellyfinTitles,
   getJellyfinTitles,
   jellyfinItemUrl,
   markJellyfinPlayed,
-  type JellyfinConnection,
   type JellyfinTitle,
 } from "../../../core/integrations/jellyfin.ts";
 import { errorKind, type IntegrationErrorKind } from "../../../core/integrations/request.ts";
@@ -260,6 +259,9 @@ export default function HomeServers({
   const integrations = useIntegrations();
   const app: ArrApp = mediaType === "movie" ? "radarr" : "sonarr";
   const { jellyfin, [app]: arr } = integrations;
+  // Lignes propres à chaque titre : une réponse tardive (ajout, marquer vu) ne
+  // s'affiche pas sur la fiche ouverte entre-temps.
+  const titleKey = `${mediaType}:${tmdbId}`;
 
   if (!jellyfin && !arr) {
     return null;
@@ -270,6 +272,7 @@ export default function HomeServers({
       <ul className={styles.list}>
         {jellyfin && (
           <JellyfinRow
+            key={titleKey}
             connection={jellyfin}
             mediaType={mediaType}
             tmdbId={tmdbId}
@@ -277,7 +280,7 @@ export default function HomeServers({
             watched={watched}
           />
         )}
-        {arr && <ArrRow key={app} app={app} connection={arr} tmdbId={tmdbId} />}
+        {arr && <ArrRow key={`${app}:${titleKey}`} app={app} connection={arr} tmdbId={tmdbId} />}
       </ul>
     </section>
   );

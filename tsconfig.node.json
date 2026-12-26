@@ -31,6 +31,7 @@
     "src/core/types/tmdb.ts",
     "src/core/types/library.ts",
     "src/core/integrations/arr.ts",
+    "src/core/integrations/connections.ts",
     "src/core/integrations/importPlan.ts",
     "src/core/integrations/jellyfin.ts",
     "src/core/integrations/request.ts",
@@ -62,6 +63,7 @@
     "worker/access.ts",
     "worker/cloudflare-usage.ts",
     "worker/vapid.ts",
-    "worker/notify-dedup.ts"
+    "worker/notify-dedup.ts",
+    "worker/secret-box.ts"
   ]
 }

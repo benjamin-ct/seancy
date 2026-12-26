@@ -20,6 +20,7 @@ export type SyncResource =
   | "favorite-countries"
   | "locale"
   | "region"
+  | "integrations"
   | "display-name"
   // Notification in-app (payload : InAppNotification) — voir
   // worker/notify.ts et shared/components/InAppNotifications.

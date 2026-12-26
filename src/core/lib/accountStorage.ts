@@ -21,6 +21,7 @@ const ACCOUNT_DATA_KEYS = [
   "seancy.topPicks.v1",
   // Adresses et clés des serveurs personnels (core/integrations/store.ts).
   "seancy.integrations.v1",
+  "seancy.integrations.pending.v1",
 ];
 
 const SYNCED_FOR_KEYS = [

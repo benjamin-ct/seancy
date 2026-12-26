@@ -131,8 +131,13 @@
   },
   "integrationsPage": {
     "lead": "Connect your own servers to Seancy: bring in what you have already watched, and add a title from its page.",
-    "privacy": "Your browser talks to your servers directly. Their addresses, keys and tokens stay on this device, are never sent to Seancy, and are erased when you sign out. Set this up again on each device.",
-    "network": "Your server must be reachable from this device, preferably over https. A local http address (such as 192.168.1.10) only works in Chrome and Edge, once you allow access to the local network.",
+    "privacy": "Your servers are saved to your account, with keys and tokens encrypted, and follow you on all your devices. Removing one removes it everywhere. Only your browser talks to them, Seancy never does.",
+    "sync": {
+      "failed": "Syncing with your account did not go through. Your changes stay on this device in the meantime.",
+      "unavailable": "Saving to your account is not available right now. Your servers stay on this device.",
+      "retry": "Try again"
+    },
+    "network": "Your server must be reachable from the device you are using, preferably over https. A local http address (such as 192.168.1.10) only works in Chrome and Edge, once you allow access to the local network.",
     "url": "Server address",
     "username": "Username",
     "password": "Password",
@@ -859,7 +864,7 @@
       },
       "personalServers": {
         "label": "Personal servers",
-        "text": " (if you connect any in Settings → Integrations): the address of your Jellyfin, Radarr or Sonarr servers and their key or access token are kept only in your browser, which calls them directly. We never receive them, and they are erased from the device when you sign out. Only the titles you choose to import from Jellyfin (watched movies and episodes, with their viewing date) are added to your personal library."
+        "text": " (if you connect any in Settings → Integrations): the address of your Jellyfin, Radarr or Sonarr servers, their key or access token, your Jellyfin account name and your preferences for adding titles are saved to your account, so that they follow you on your devices. They are encrypted in our database and used for nothing else. Only your browser calls these servers, and your Jellyfin password is never saved. Removing a server immediately erases what we keep about it. If you run the import from Jellyfin, all the movies and episodes you have watched there are added to your personal library, with their viewing date."
       },
       "technical": {
         "label": "Technical data",

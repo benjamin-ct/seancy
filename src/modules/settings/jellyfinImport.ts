@@ -2,12 +2,9 @@
 // serveur, complète chaque titre avec sa fiche TMDB (affiche, genres, durée),
 // puis l'ajoute à la bibliothèque par lots.
 import { estimateRuntimeMinutes, getImportDetails } from "../../core/api/tmdb.ts";
+import type { JellyfinConnection } from "../../core/integrations/connections.ts";
 import { isSeriesComplete, planImport } from "../../core/integrations/importPlan.ts";
-import {
-  getJellyfinTitles,
-  listPlayedEpisodes,
-  type JellyfinConnection,
-} from "../../core/integrations/jellyfin.ts";
+import { getJellyfinTitles, listPlayedEpisodes } from "../../core/integrations/jellyfin.ts";
 import type { ImportedTitle, LibraryItem } from "../../core/types/library.ts";
 
 // Le proxy TMDB accepte 120 requêtes par minute et par adresse IP

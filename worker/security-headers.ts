@@ -35,9 +35,9 @@
 // lui seul connaît (src/core/integrations/). Le navigateur bloque de toute
 // façon http:// depuis une page HTTPS, sauf vers l'appareil lui-même et, sur
 // Chrome et Edge, le réseau local. L'autre choix, un relais par le Worker,
-// obligerait à garder les clés de ces serveurs et à appeler des adresses
-// choisies par n'importe qui. `script-src` reste fermé : c'est lui qui empêche
-// un script étranger de s'exécuter et d'en profiter.
+// l'obligerait à appeler des adresses choisies par n'importe qui, sans jamais
+// atteindre un serveur du réseau local. `script-src` reste fermé : c'est lui
+// qui empêche un script étranger de s'exécuter et d'en profiter.
 
 // Origines WebSocket de la synchro : seancy.com (prod), ses sous-domaines
 // (previews `<slug>.dev.seancy.com`) et l'ancienne URL workers.dev, dont les
