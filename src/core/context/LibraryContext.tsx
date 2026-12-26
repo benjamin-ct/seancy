@@ -44,6 +44,11 @@ import type { MediaType } from "../types/tmdb.ts";
 // sur CET appareil (voir l'effet de synchronisation plus bas).
 const SYNCED_FOR_KEY = "seancy.library.syncedFor";
 const SYNC_DEBOUNCE_MS = 1200;
+// Titres par envoi : le Worker en ignore au-delà de 500 (MAX_SYNC_BATCH,
+// worker/validate.ts) et refuse un corps de plus de 1 Mo, vite atteint avec
+// des séries aux centaines d'épisodes cochés.
+const SYNC_BATCH_SIZE = 100;
+const SYNC_RETRY_MS = 60_000;
 // Listes personnalisées ("Soirée avec X", "Halloween"...) — synchronisées par
 // compte comme watched/watchlist ci-dessus (voir l'effet de synchronisation
 // plus bas), avec ce stockage local comme cache/repli hors connexion.
@@ -487,61 +492,79 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authStatus, email]);
 
-  // Envoie au serveur uniquement ce qui a changé depuis le dernier envoi
-  // (voir pendingOpsRef), avec un léger anti-rebond pour regrouper les
-  // actions rapprochées (ex. "tout marquer vu" sur une saison) en un seul
-  // appel plutôt qu'un par item.
+  // Vide la file des changements (pendingOpsRef) lot par lot. Renvoie `true`
+  // s'il en reste et qu'un nouvel essai a des chances d'aboutir (coupure
+  // réseau, trop de requêtes, panne du serveur).
+  const sendPendingOps = useCallback(async (): Promise<boolean> => {
+    let status: number | null = null;
+    try {
+      while (pendingOpsRef.current.size > 0) {
+        status = null;
+        const batch = [...pendingOpsRef.current].slice(0, SYNC_BATCH_SIZE);
+        const upserts: Array<{
+          mediaType: MediaType;
+          id: number;
+          status: string;
+          item: LibraryItem;
+        }> = [];
+        const deletes: Array<{ mediaType: MediaType; id: number }> = [];
+        for (const [, op] of batch) {
+          if (op.action === "upsert") {
+            upserts.push({ mediaType: op.mediaType, id: op.id, status: op.status, item: op.item });
+          } else {
+            deletes.push({ mediaType: op.mediaType, id: op.id });
+          }
+        }
+        const res = await fetch("/api/library/sync", {
+          method: "POST",
+          headers: { "content-type": "application/json", ...syncClientHeaders() },
+          body: JSON.stringify({ upserts, deletes }),
+        });
+        status = res.status;
+        if (!res.ok) {
+          throw new Error(`sync failed: ${status}`);
+        }
+        // Ne retire que ce qui vient d'être envoyé ET n'a pas été modifié
+        // entre-temps (comparaison par référence) : une nouvelle action
+        // survenue pendant que la requête était en vol ne doit pas être
+        // perdue, elle part avec le lot suivant.
+        for (const [key, op] of batch) {
+          if (pendingOpsRef.current.get(key) === op) {
+            pendingOpsRef.current.delete(key);
+          }
+        }
+      }
+      return false;
+    } catch (err) {
+      logWarn("Seancy : synchronisation incrémentale impossible, nouvel essai plus tard.", err);
+      return status === null || status === 429 || status >= 500;
+    }
+  }, []);
+  // Envoi en cours, partagé : deux envois en même temps porteraient les mêmes titres.
+  const sendingRef = useRef<Promise<boolean> | null>(null);
+
+  // Envoie au serveur uniquement ce qui a changé depuis le dernier envoi,
+  // avec un léger anti-rebond pour regrouper les actions rapprochées (ex.
+  // "tout marquer vu" sur une saison) en un seul appel plutôt qu'un par item.
   useEffect(() => {
     if (authStatus !== "authenticated" || syncingRef.current) {
       return;
     }
-    const timeoutId = setTimeout(() => {
-      if (pendingOpsRef.current.size === 0) {
-        return;
+    let stopped = false;
+    let timeoutId = setTimeout(send, SYNC_DEBOUNCE_MS);
+    async function send() {
+      sendingRef.current ??= sendPendingOps().finally(() => {
+        sendingRef.current = null;
+      });
+      if ((await sendingRef.current) && !stopped) {
+        timeoutId = setTimeout(send, SYNC_RETRY_MS);
       }
-      const opsSnapshot = new Map(pendingOpsRef.current);
-      const upserts: Array<{
-        mediaType: MediaType;
-        id: number;
-        status: string;
-        item: LibraryItem;
-      }> = [];
-      const deletes: Array<{ mediaType: MediaType; id: number }> = [];
-      for (const op of opsSnapshot.values()) {
-        if (op.action === "upsert") {
-          upserts.push({ mediaType: op.mediaType, id: op.id, status: op.status, item: op.item });
-        } else {
-          deletes.push({ mediaType: op.mediaType, id: op.id });
-        }
-      }
-      fetch("/api/library/sync", {
-        method: "POST",
-        headers: { "content-type": "application/json", ...syncClientHeaders() },
-        body: JSON.stringify({ upserts, deletes }),
-      })
-        .then((res) => {
-          if (!res.ok) {
-            throw new Error("sync failed");
-          }
-          // Ne retire que ce qui vient d'être envoyé ET n'a pas été modifié
-          // entre-temps (comparaison par référence) : une nouvelle action
-          // survenue pendant que la requête était en vol ne doit pas être
-          // perdue, elle reste en file pour le prochain envoi.
-          for (const [key, op] of opsSnapshot) {
-            if (pendingOpsRef.current.get(key) === op) {
-              pendingOpsRef.current.delete(key);
-            }
-          }
-        })
-        .catch((err) =>
-          logWarn(
-            "Seancy : synchronisation incrémentale impossible, nouvelle tentative au prochain changement.",
-            err
-          )
-        );
-    }, SYNC_DEBOUNCE_MS);
-    return () => clearTimeout(timeoutId);
-  }, [state, authStatus]);
+    }
+    return () => {
+      stopped = true;
+      clearTimeout(timeoutId);
+    };
+  }, [state, authStatus, sendPendingOps]);
 
   // Synchronisation des listes perso avec le compte — même principe que la
   // synchronisation watched/watchlist ci-dessus (fusion à la première
