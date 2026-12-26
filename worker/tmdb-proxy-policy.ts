@@ -49,6 +49,8 @@ const APPEND_TO_RESPONSE_ITEMS = new Set([
   "recommendations",
   "release_dates",
   "watch/providers",
+  // Identifiant TheTVDB d'une série, attendu par Sonarr (getTvdbId).
+  "external_ids",
 ]);
 
 type Validator = RegExp | ((value: string) => boolean);

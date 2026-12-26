@@ -32,6 +32,7 @@ import type {
   CustomListMap,
   DirectorRef,
   EpisodeRef,
+  ImportedTitle,
   LibraryItem,
   LibraryItemInput,
   LibraryItemMap,
@@ -130,6 +131,8 @@ interface LibraryContextValue {
   /** « Marquer la série comme vue » : passe la série en "vu" et coche `episodes`.
    * `watchedAt` optionnel : voir `toggleWatched`. */
   markSeriesWatched: (item: LibraryItemInput, episodes: EpisodeRef[], watchedAt?: number) => void;
+  /** Ajoute des titres vus ailleurs (Jellyfin), sans jamais rien retirer. */
+  importWatched: (titles: ImportedTitle[]) => void;
   /** Glisser-déposer dans "Envie de voir" (tri manuel) — voir modules/my-list. */
   reorderWatchlist: (fromKey: string, toKey: string, insertAfter: boolean) => void;
   customLists: CustomList[];
@@ -1152,6 +1155,58 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  // Import depuis un serveur personnel (Réglages › Intégrations), par lots : un
+  // seul changement d'état, donc un seul envoi au compte par lot. N'ajoute que
+  // ce qui manque : un film déjà vu garde sa date, sa note et son avis, et rien
+  // n'est jamais décoché.
+  const importWatched = useCallback((titles: ImportedTitle[]) => {
+    const nowWatched = new Set(
+      titles.filter((title) => title.watched).map(({ item }) => makeKey(item.mediaType, item.id))
+    );
+    setState((prev) => {
+      const next: LibraryState = {
+        watched: { ...prev.watched },
+        watchlist: { ...prev.watchlist },
+      };
+      for (const { item, watched, episodes, watchedAt } of titles) {
+        const key = makeKey(item.mediaType, item.id);
+        if (item.mediaType === "movie" && next.watched[key]) {
+          continue;
+        }
+        const existing = next.watched[key] || next.watchlist[key];
+        const status: "watched" | "watchlist" =
+          watched || next.watched[key] ? "watched" : "watchlist";
+        const now = Date.now();
+        const updated: LibraryItem = {
+          ...existing,
+          ...item,
+          addedAt: existing?.addedAt ?? now,
+          updatedAt: now,
+          watchedAt: Math.max(watchedAt ?? 0, existing?.watchedAt ?? 0) || now,
+        };
+        if (item.mediaType === "tv") {
+          updated.watchedEpisodes = Array.from(
+            new Set([
+              ...(existing?.watchedEpisodes || []),
+              ...episodes.map((ep) => makeEpisodeKey(ep.seasonNumber, ep.episodeNumber)),
+            ])
+          );
+        }
+        delete next.watchlist[key];
+        next[status][key] = updated;
+        pendingOpsRef.current.set(key, {
+          action: "upsert",
+          mediaType: item.mediaType,
+          id: item.id,
+          status,
+          item: updated,
+        });
+      }
+      return next;
+    });
+    setWatchlistOrder((prev) => prev.filter((key) => !nowWatched.has(key)));
+  }, []);
+
   // Glisser-déposer dans "Envie de voir" : déplace `fromKey` juste avant ou
   // après `toKey` dans l'ordre manuel affiché.
   const reorderWatchlist = useCallback((fromKey: string, toKey: string, insertAfter: boolean) => {
@@ -1376,6 +1431,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       toggleEpisodeWatched: gated(toggleEpisodeWatched, undefined),
       setEpisodesWatched: gated(setEpisodesWatched, undefined),
       markSeriesWatched: gated(markSeriesWatched, undefined),
+      importWatched: gated(importWatched, undefined),
       reorderWatchlist: gated(reorderWatchlist, undefined),
       customLists: customListsArray,
       createList: gated(createList, null),
@@ -1408,6 +1464,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     toggleEpisodeWatched,
     setEpisodesWatched,
     markSeriesWatched,
+    importWatched,
     reorderWatchlist,
     customListsArray,
     createList,

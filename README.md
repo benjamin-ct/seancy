@@ -412,6 +412,7 @@ Tout le reste (saga/collection, statistiques et collaborateur·rices fréquent·
 - **Aléatoire** : tirage au sort selon tes filtres, avec alternatives.
 - **Ma liste** : Déjà vu (statistiques visuelles : répartition films/séries, temps de visionnage, genres préférés, vus par année), Envie de voir (tri + réordonnancement manuel par glisser-déposer), En cours (séries entamées), listes personnalisées.
 - **Profil** : compte, notifications push, plateformes favorites, genres exclus, titres exclus.
+- **Intégrations** (Réglages) : serveurs personnels Jellyfin (import des titres vus, présence du titre sur la fiche), Radarr et Sonarr (ajout depuis la fiche). Le navigateur appelle ces serveurs directement (`src/core/integrations/`) : adresses et clés restent dans son `localStorage`, jamais envoyées au Worker. C'est la raison du `connect-src https: http:` de la CSP (`worker/security-headers.ts`).
 - **PWA installable**, thème clair/sombre, comptes optionnels avec synchronisation multi-appareils.
 
 ## Licence

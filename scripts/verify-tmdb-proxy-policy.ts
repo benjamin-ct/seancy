@@ -85,6 +85,11 @@ check(
   true
 );
 check(
+  "identifiants externes d'une série acceptés (Sonarr)",
+  parse("/api/tmdb/tv/1399?append_to_response=external_ids"),
+  "/tv/1399?append_to_response=external_ids"
+);
+check(
   "append_to_response inconnu refusé",
   parse("/api/tmdb/movie/550?append_to_response=images"),
   "400"

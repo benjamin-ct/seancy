@@ -79,6 +79,8 @@
     "pickSection": "Choisissez une rubrique dans le sommaire.",
     "summaryProviders_one": "{{count}} plateforme sélectionnée",
     "summaryProviders_other": "{{count}} plateformes sélectionnées",
+    "summaryIntegrations_one": "{{count}} serveur relié",
+    "summaryIntegrations_other": "{{count}} serveurs reliés",
     "sections": {
       "compte": { "title": "Compte", "summary": "Nom, pseudo, e-mail, connexion" },
       "confidentialite": {
@@ -86,6 +88,7 @@
         "summary": "Qui peut voir votre profil"
       },
       "plateformes": { "title": "Mes plateformes", "summary": "Vos services de streaming" },
+      "integrations": { "title": "Intégrations", "summary": "Jellyfin, Radarr, Sonarr" },
       "recommandations": {
         "title": "Recommandations",
         "summary": "Langues, pays, genres exclus"
@@ -125,6 +128,81 @@
       "rateLimited": "Vous avez envoyé beaucoup de suggestions aujourd'hui : réessayez demain.",
       "generic": "Impossible d'envoyer la suggestion pour le moment. Réessayez plus tard."
     }
+  },
+  "integrationsPage": {
+    "lead": "Reliez vos propres serveurs à Seancy\u00a0: retrouvez ce que vous avez déjà vu, et ajoutez un titre depuis sa fiche.",
+    "privacy": "Votre navigateur parle directement à vos serveurs. Leurs adresses, clés et jetons restent sur cet appareil, ne sont jamais envoyés à Seancy et sont effacés quand vous vous déconnectez. À refaire sur chaque appareil.",
+    "network": "Votre serveur doit être joignable depuis cet appareil, de préférence en https. Une adresse locale en http (comme 192.168.1.10) ne marche que sur Chrome et Edge, après avoir accepté l'accès au réseau local.",
+    "url": "Adresse du serveur",
+    "username": "Nom d'utilisateur",
+    "password": "Mot de passe",
+    "apiKey": "Clé d'API",
+    "connect": "Relier",
+    "connecting": "Connexion…",
+    "disconnect": "Retirer",
+    "connected": "Relié",
+    "localHttp": "Adresse locale en http\u00a0: elle ne marche que sur Chrome et Edge, sur le même réseau.",
+    "jellyfin": {
+      "description": "Importez vos films et épisodes vus, et voyez sur chaque fiche si le titre est chez vous. Votre mot de passe sert une seule fois, il n'est pas gardé.",
+      "account": "{{server}}, compte {{user}}",
+      "import": "Importer mes titres vus",
+      "importHint": "Ajoute à «\u00a0Déjà vu\u00a0» et à vos séries en cours ce qui est vu sur Jellyfin. Rien n'est retiré de Seancy.",
+      "reading": "Lecture de votre bibliothèque…",
+      "progress": "{{done}} sur {{total}}",
+      "keepOpen": "Gardez cette page ouverte. Vous pouvez arrêter et reprendre plus tard.",
+      "stop": "Arrêter",
+      "upToDate": "Tout est déjà dans Seancy.",
+      "doneMovies_one": "{{count}} film ajouté",
+      "doneMovies_other": "{{count}} films ajoutés",
+      "doneSeries_one": "{{count}} série mise à jour",
+      "doneSeries_other": "{{count}} séries mises à jour",
+      "failed_one": "{{count}} titre n'a pas pu être importé",
+      "failed_other": "{{count}} titres n'ont pas pu être importés"
+    },
+    "radarr": {
+      "description": "Ajoutez un film à Radarr depuis sa fiche. La clé d'API se trouve dans Radarr, Settings › General."
+    },
+    "sonarr": {
+      "description": "Ajoutez une série à Sonarr (version 4) depuis sa fiche. La clé d'API se trouve dans Sonarr, Settings › General."
+    },
+    "qualityProfile": "Profil de qualité",
+    "rootFolder": "Dossier",
+    "monitor": "Épisodes à suivre",
+    "monitorOptions": {
+      "all": "Toute la série",
+      "future": "Prochains épisodes",
+      "firstSeason": "Première saison",
+      "none": "Aucun"
+    },
+    "searchOnAdd": "Lancer la recherche dès l'ajout",
+    "errors": {
+      "invalidUrl": "Cette adresse n'est pas valable.",
+      "needsHttps": "Cette adresse doit commencer par https. Sur votre réseau, utilisez l'adresse IP du serveur plutôt que son nom.",
+      "unreachable": "Serveur injoignable. Vérifiez l'adresse, que le serveur est allumé, et qu'il est accessible depuis cet appareil.",
+      "unauthorized": "Accès refusé\u00a0: vérifiez vos identifiants ou votre clé.",
+      "unsupported": "Ce serveur ne répond pas comme prévu. Vérifiez l'adresse et la version.",
+      "failed": "Le serveur a renvoyé une erreur. Réessayez plus tard.",
+      "notReady": "Aucun profil de qualité ou dossier n'est réglé sur ce serveur. Ajoutez-en un, puis réessayez."
+    }
+  },
+  "homeServers": {
+    "title": "Sur vos serveurs",
+    "checking": "Vérification…",
+    "available": "Disponible",
+    "missing": "Absent de votre bibliothèque",
+    "open": "Ouvrir",
+    "openLabel": "Ouvrir {{title}} dans Jellyfin",
+    "markPlayed": "Marquer vu sur Jellyfin",
+    "played": "Vu sur Jellyfin",
+    "absent": "Pas encore ajouté",
+    "add": "Ajouter à {{app}}",
+    "adding": "Ajout…",
+    "downloaded": "Téléchargé",
+    "waiting": "Suivi, pas encore téléchargé",
+    "notMonitored": "Ajouté, non suivi",
+    "episodes": "Épisodes téléchargés\u00a0: {{files}} sur {{total}}",
+    "noTvdb": "Série inconnue de Sonarr",
+    "retry": "Réessayer"
   },
   "aboutPage": {
     "lead": "Seancy, un projet personnel pour suivre ses films et séries.",
@@ -756,7 +834,7 @@
   "privacyPolicyPage": {
     "title": "Politique de confidentialité",
     "lastUpdated": "Dernière mise à jour : {{date}}",
-    "lastUpdatedValue": "27 novembre 2026",
+    "lastUpdatedValue": "26 décembre 2026",
     "controller": {
       "title": "Responsable du traitement",
       "textBefore": "Seancy est un projet personnel, sans structure commerciale, opéré depuis la France. Le traitement des données décrit ci-dessous relève donc du droit français et du RGPD. Il n'y a pas encore d'adresse de contact publique dédiée : en attendant, vous pouvez nous joindre "
@@ -778,6 +856,10 @@
       "push": {
         "label": "Notifications push",
         "text": " (si vous les activez) : l'identifiant technique d'abonnement de votre navigateur et les clés de chiffrement associées, utilisés uniquement pour vous envoyer les notifications de nouveautés que vous avez demandées. Si vous êtes connecté à votre compte sur cet appareil, cet abonnement est rattaché à votre compte, afin de vous livrer ces notifications directement dans l'application sur vos appareils connectés ; il en est détaché dès que vous vous déconnectez de cet appareil."
+      },
+      "personalServers": {
+        "label": "Serveurs personnels",
+        "text": " (si vous en reliez dans Réglages → Intégrations)\u00a0: l'adresse de vos serveurs Jellyfin, Radarr ou Sonarr et leur clé ou jeton d'accès sont gardés uniquement dans votre navigateur, qui les appelle directement. Nous ne les recevons pas, et ils sont effacés de l'appareil quand vous vous déconnectez. Seuls les titres que vous choisissez d'importer depuis Jellyfin (films et épisodes vus, avec leur date de visionnage) rejoignent votre bibliothèque personnelle."
       },
       "technical": {
         "label": "Données techniques",

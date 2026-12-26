@@ -7,6 +7,7 @@ import SettingsLayout from "./SettingsLayout.tsx";
 import AccountPage from "./pages/AccountPage.tsx";
 import PrivacyPage from "./pages/PrivacyPage.tsx";
 import ProvidersPage from "./pages/ProvidersPage.tsx";
+import IntegrationsPage from "./pages/IntegrationsPage.tsx";
 import RecommendationsPage from "./pages/RecommendationsPage.tsx";
 import NotificationsPage from "./pages/NotificationsPage.tsx";
 import DisplayPage from "./pages/DisplayPage.tsx";
@@ -24,7 +25,7 @@ function SettingsSummaryPlaceholder() {
 }
 
 // Page Réglages (refonte Profil/Préférences, carte Trello
-// https://trello.com/c/Wym5VQTd) : sommaire + 9 sous-pages, montée sur
+// https://trello.com/c/Wym5VQTd) : sommaire + sous-pages, montée sur
 // /reglages/* (routing propre au module, voir App.tsx). Réservée aux
 // membres connectés, même garde que ProfilePage.
 export default function SettingsPage() {
@@ -49,6 +50,7 @@ export default function SettingsPage() {
         <Route path="compte" element={<AccountPage />} />
         <Route path="confidentialite" element={<PrivacyPage />} />
         <Route path="plateformes" element={<ProvidersPage />} />
+        <Route path="integrations" element={<IntegrationsPage />} />
         <Route path="recommandations" element={<RecommendationsPage />} />
         <Route path="notifications" element={<NotificationsPage />} />
         <Route path="affichage" element={<DisplayPage />} />

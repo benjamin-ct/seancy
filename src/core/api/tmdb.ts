@@ -475,6 +475,26 @@ export function getTvStatus(id: string | number): Promise<MediaDetails> {
   return promise;
 }
 
+/** Fiche de base d'un titre importé (affiche, genres, durée, saisons), sans les
+ * crédits ni les vidéos. En file d'arrière-plan : un import enchaîne des
+ * centaines de titres et ne doit pas ralentir la page affichée. */
+export function getImportDetails(mediaType: MediaType, id: number): Promise<MediaDetails> {
+  const full = peekDetails(mediaType, id);
+  return full
+    ? Promise.resolve(full)
+    : tmdbFetch<MediaDetails>(`/${mediaType}/${id}`, {}, { priority: "background" });
+}
+
+/** Identifiant TheTVDB d'une série (celui qu'attend Sonarr), `null` si TMDB ne
+ * le connaît pas. Demandé seulement quand un serveur Sonarr est relié. */
+export async function getTvdbId(tmdbId: number): Promise<number | null> {
+  const { external_ids: ids } = await tmdbFetch<{ external_ids?: { tvdb_id?: number | null } }>(
+    `/tv/${tmdbId}`,
+    { append_to_response: "external_ids" }
+  );
+  return ids?.tvdb_id || null;
+}
+
 // Collection/saga (franchise) --------------------------------------------
 // Nouveau : section "La saga" de la fiche détail (repris de la maquette
 // HTML). `belongs_to_collection` sur MediaDetails ne donne que id/nom/

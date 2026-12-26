@@ -29,6 +29,15 @@
 // sous-domaine `static.`), d'où les deux domaines en connect-src.
 // `*.ingest.de.sentry.io` reçoit les rapports d'erreur du SDK Sentry client
 // (src/core/logger.ts, région EU).
+//
+// `https: http:` en connect-src : Réglages › Intégrations relie le navigateur
+// aux serveurs Jellyfin / Radarr / Sonarr de l'utilisateur, à une adresse que
+// lui seul connaît (src/core/integrations/). Le navigateur bloque de toute
+// façon http:// depuis une page HTTPS, sauf vers l'appareil lui-même et, sur
+// Chrome et Edge, le réseau local. L'autre choix, un relais par le Worker,
+// obligerait à garder les clés de ces serveurs et à appeler des adresses
+// choisies par n'importe qui. `script-src` reste fermé : c'est lui qui empêche
+// un script étranger de s'exécuter et d'en profiter.
 
 // Origines WebSocket de la synchro : seancy.com (prod), ses sous-domaines
 // (previews `<slug>.dev.seancy.com`) et l'ancienne URL workers.dev, dont les
@@ -42,8 +51,9 @@ const CONTENT_SECURITY_POLICY = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' https://image.tmdb.org https://i.ytimg.com https://www.gravatar.com data:",
   // `wss://…` : WebSocket de synchro temps réel (worker/sync.ts) —
-  // explicite car Safari ne couvre pas wss: par 'self'.
-  `connect-src 'self' https://www.google.com https://image.tmdb.org https://static.cloudflareinsights.com https://cloudflareinsights.com https://*.ingest.de.sentry.io ${SYNC_SOCKET_SOURCES}`,
+  // explicite car Safari ne couvre pas wss: par 'self'. Les autres domaines
+  // cités plus haut (reCAPTCHA, TMDB, Cloudflare, Sentry) passent par https:.
+  `connect-src 'self' https: http: ${SYNC_SOCKET_SOURCES}`,
   "frame-src https://www.youtube.com https://www.google.com",
   "worker-src 'self'",
   "frame-ancestors 'none'",

@@ -1,0 +1,103 @@
+import type { InputHTMLAttributes, ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import Icon from "../../../shared/components/Icon/Icon.tsx";
+import { parseServerUrl } from "../../../core/integrations/serverUrl.ts";
+import accountStyles from "../../profile/components/AccountSettings.module.css";
+import type { FormError } from "./integrationForm.ts";
+import styles from "./Integrations.module.css";
+
+// Éléments communs aux trois serveurs de Réglages › Intégrations.
+
+interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
+  label: string;
+}
+
+export function TextField({ label, ...input }: TextFieldProps) {
+  return (
+    <label className={accountStyles.field}>
+      <span>{label}</span>
+      <input
+        type="text"
+        required
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        {...input}
+      />
+    </label>
+  );
+}
+
+export function UrlField({
+  value,
+  onChange,
+  port,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  /** Port habituel du logiciel, donné en exemple. */
+  port: number;
+}) {
+  const { t } = useTranslation();
+  const parsed = parseServerUrl(value);
+  return (
+    <div>
+      <TextField
+        label={t("integrationsPage.url")}
+        inputMode="url"
+        placeholder={`https://… · 192.168.1.10:${port}`}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      {parsed.ok && parsed.localHttp && (
+        <p className={styles.fieldHint}>{t("integrationsPage.localHttp")}</p>
+      )}
+    </div>
+  );
+}
+
+export function ErrorLine({ error }: { error: FormError | null }) {
+  const { t } = useTranslation();
+  return error ? (
+    <p className={accountStyles.errorHint} role="alert">
+      {t(`integrationsPage.errors.${error}`)}
+    </p>
+  ) : null;
+}
+
+export function ConnectedHeader({
+  detail,
+  url,
+  onDisconnect,
+  disabled,
+  disconnectLabel,
+}: {
+  detail?: ReactNode;
+  url: string;
+  onDisconnect: () => void;
+  disabled?: boolean;
+  /** Nom complet du bouton : trois « Retirer » se suivent sur la page. */
+  disconnectLabel: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className={styles.connected}>
+      <div className={styles.connectedText}>
+        <span className={`${accountStyles.statusPill} ${accountStyles.statusPublic}`}>
+          <Icon name="check" strokeWidth={3} /> {t("integrationsPage.connected")}
+        </span>
+        {detail && <span className={styles.detail}>{detail}</span>}
+        <span className={styles.address}>{url}</span>
+      </div>
+      <button
+        type="button"
+        className={accountStyles.secondaryBtn}
+        onClick={onDisconnect}
+        disabled={disabled}
+        aria-label={disconnectLabel}
+      >
+        {t("integrationsPage.disconnect")}
+      </button>
+    </div>
+  );
+}

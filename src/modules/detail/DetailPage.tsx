@@ -31,6 +31,7 @@ import { formatRuntime } from "./formatRuntime.ts";
 import CollectionSection from "./components/CollectionSection.tsx";
 import DetailSkeleton, { DETAIL_POSTER_SIZES } from "./components/DetailSkeleton.tsx";
 import WhereToWatch from "./components/WhereToWatch.tsx";
+import HomeServers from "./components/HomeServers.tsx";
 import FollowingActivity from "./components/FollowingActivity.tsx";
 import { airedEpisodesUpTo, useSeasonEpisodes } from "./useSeasonEpisodes.ts";
 import { useLibrary } from "../../core/context/LibraryContext.tsx";
@@ -989,6 +990,13 @@ export default function DetailPage() {
             providers={providers}
             regionName={regionName}
             className={styles.whereToWatch}
+          />
+          <HomeServers
+            mediaType={mediaType}
+            tmdbId={Number(id)}
+            title={title}
+            watched={watched}
+            className={styles.homeServers}
           />
 
           {cast.length > 0 && (
