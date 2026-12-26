@@ -38,6 +38,7 @@
     "src/modules/changelog/changelogParser.ts",
     "src/modules/tickets/markdown.ts",
     "worker/bots.ts",
+    "worker/robots.ts",
     "worker/rate-limit-memory.ts",
     "worker/tmdb-proxy-policy.ts",
     "worker/tmdb-edge-cache.ts",

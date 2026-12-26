@@ -111,6 +111,17 @@ jobs:
             echo "Envoi annulé (ticket « $status ») : Claude ne démarre pas"
             echo "skip=1" >> "$GITHUB_OUTPUT"
           fi
+      # Les alias opus et sonnet (tickets, sous-agents reviewer et ui-reviewer) désignent les modèles connus de
+      # la version de Claude Code : 2.1.354 au moins pour Opus 5.6 et Sonnet 5.6, plus que celle posée par
+      # claude-code-action. Installation ratée : l'action pose la sienne (modèles précédents).
+      - name: Claude Code
+        id: cli
+        if: steps.live.outputs.skip != '1'
+        continue-on-error: true
+        run: |
+          npm install --prefix "$RUNNER_TEMP/claude-code" --no-save @anthropic-ai/claude-code@2.1.358 > /dev/null
+          "$RUNNER_TEMP/claude-code/node_modules/.bin/claude" --version
+          echo "path=$RUNNER_TEMP/claude-code/node_modules/.bin/claude" >> "$GITHUB_OUTPUT"
       - id: claude
         if: steps.live.outputs.skip != '1'
         uses: anthropics/claude-code-action@v1
@@ -122,6 +133,7 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ secrets.TICKETS_GITHUB_TOKEN }}
+          path_to_claude_code_executable: ${{ steps.cli.outputs.path }}
           base_branch: ${{ steps.t.outputs.base }}
           branch_prefix: ${{ steps.t.outputs.prefix }}
           claude_args: >-
