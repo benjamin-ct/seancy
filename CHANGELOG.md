@@ -2,6 +2,15 @@
 
 Format libre, une entrée par release. Généré automatiquement au merge d'une release (voir .changeset/README.md).
 
+## 0.3.2 — 2026-12-26
+
+### Correctifs
+
+- Moins de passages de robots sur le site : les robots d'entraînement d'IA et les outils SEO ne
+  sont plus admis, les moteurs de recherche espacent leurs visites et ne parcourent plus la page
+  Au hasard. Les pages explorées par un robot demandent aussi moins d'appels au serveur.
+- Améliorations internes de l'outillage de développement, sans changement visible sur le site.
+
 ## 0.3.1 — 2026-11-28
 
 ### Correctifs
