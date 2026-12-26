@@ -102,7 +102,19 @@ export default function WhereToWatch({
             <h3 className={styles.groupTitle}>{t("detailPage.originalBroadcaster")}</h3>
             <ul className={styles.list}>
               {broadcasters.map((n) => (
-                <li key={n.id} className={`${styles.provider} ${styles.providerTextOnly}`}>
+                <li
+                  key={n.id}
+                  className={`${styles.provider} ${n.logo_path ? "" : styles.providerTextOnly}`}
+                >
+                  {n.logo_path && (
+                    <img
+                      src={logoUrl(n.logo_path, "w154") ?? undefined}
+                      alt=""
+                      className={styles.networkLogo}
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  )}
                   <span className={styles.name}>{n.name}</span>
                 </li>
               ))}

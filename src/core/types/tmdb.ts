@@ -161,6 +161,7 @@ export interface SeasonDetails {
 export interface Network {
   id: number;
   name: string;
+  logo_path?: string | null;
 }
 
 /** Sous-ensemble de next_episode_to_air/last_episode_to_air (TMDB /tv/{id},
