@@ -37,6 +37,14 @@ function getEnvironmentName(hostname: string): "production" | "preprod" | "previ
   return "preview";
 }
 
+function isOwnUrl(url: unknown): boolean {
+  try {
+    return new URL(String(url), window.location.origin).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 export function ensureSentryInit(): Promise<void> {
   if (!sentryInitPromise) {
     sentryInitPromise = fetch("/api/sentry-dsn")
@@ -53,6 +61,14 @@ export function ensureSentryInit(): Promise<void> {
             tracesSampleRate: 0,
             environment: getEnvironmentName(window.location.hostname),
             initialScope: { tags: { source: "app" } },
+            // Sentry note les dernières requêtes faites avant une erreur. On
+            // ne garde que celles vers Seancy : l'adresse d'un serveur
+            // personnel (core/integrations/) ne doit pas quitter l'appareil.
+            beforeBreadcrumb: (breadcrumb) =>
+              (breadcrumb.category === "fetch" || breadcrumb.category === "xhr") &&
+              !isOwnUrl(breadcrumb.data?.url)
+                ? null
+                : breadcrumb,
           });
           sentry = module;
         }

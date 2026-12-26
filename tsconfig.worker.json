@@ -28,6 +28,8 @@
     "src/core/api/releaseBadge.ts",
     "src/core/api/retryAfter.ts",
     "src/core/api/concurrencyLimiter.ts",
+    "src/core/integrations/connections.ts",
+    "src/core/integrations/serverUrl.ts",
     "src/core/validation/mediaType.ts"
   ]
 }

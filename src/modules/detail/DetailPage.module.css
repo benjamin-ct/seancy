@@ -794,7 +794,8 @@
   }
 
   .main > :first-child,
-  .main > .whereToWatch {
+  .main > .whereToWatch,
+  .main > .homeServers {
     order: 1;
   }
 

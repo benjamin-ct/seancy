@@ -30,6 +30,12 @@
     "src/core/api/globalProviders.ts",
     "src/core/types/tmdb.ts",
     "src/core/types/library.ts",
+    "src/core/integrations/arr.ts",
+    "src/core/integrations/connections.ts",
+    "src/core/integrations/importPlan.ts",
+    "src/core/integrations/jellyfin.ts",
+    "src/core/integrations/request.ts",
+    "src/core/integrations/serverUrl.ts",
     "src/core/lib/seriesRatings.ts",
     "src/core/validation/mediaType.ts",
     "src/shared/lib/numericRangeFilter.ts",
@@ -57,6 +63,7 @@
     "worker/access.ts",
     "worker/cloudflare-usage.ts",
     "worker/vapid.ts",
-    "worker/notify-dedup.ts"
+    "worker/notify-dedup.ts",
+    "worker/secret-box.ts"
   ]
 }

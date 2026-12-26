@@ -17,6 +17,7 @@ import { MembersOnlyProvider } from "./core/context/MembersOnlyContext.tsx";
 import { RemindersProvider } from "./core/context/RemindersContext.tsx";
 import { RegionProvider, fetchRegion, loadStoredRegion } from "./core/context/RegionContext.tsx";
 import { RegionAccountSync } from "./core/context/RegionAccountSync.tsx";
+import { IntegrationsAccountSync } from "./core/context/IntegrationsAccountSync.tsx";
 import { DEFAULT_REGION } from "./core/api/releaseBadge.ts";
 import { FavoriteProvidersProvider } from "./core/context/FavoriteProvidersContext.tsx";
 import { FavoriteLanguagesProvider } from "./core/context/FavoriteLanguagesContext.tsx";
@@ -178,9 +179,11 @@ createRoot(rootElement, {
                             <MembersOnlyProvider>
                               <LibraryProvider>
                                 <RemindersProvider>
-                                  <ErrorBoundary>
-                                    <App />
-                                  </ErrorBoundary>
+                                  <IntegrationsAccountSync>
+                                    <ErrorBoundary>
+                                      <App />
+                                    </ErrorBoundary>
+                                  </IntegrationsAccountSync>
                                 </RemindersProvider>
                               </LibraryProvider>
                             </MembersOnlyProvider>

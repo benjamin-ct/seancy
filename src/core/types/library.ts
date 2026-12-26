@@ -54,6 +54,17 @@ export interface EpisodeRef {
   episodeNumber: number;
 }
 
+/** Titre vu ailleurs (Jellyfin) à ajouter à la bibliothèque, voir
+ * LibraryContext, `importWatched`. */
+export interface ImportedTitle {
+  item: LibraryItemInput;
+  /** Film vu, ou série dont tous les épisodes diffusés sont vus. */
+  watched: boolean;
+  /** Séries : épisodes à cocher. */
+  episodes: EpisodeRef[];
+  watchedAt: number | null;
+}
+
 export type LibraryItemMap = Record<string, LibraryItem>;
 
 export interface LibraryState {
