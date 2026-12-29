@@ -1,8 +1,9 @@
-// Adresse d'un serveur personnel (Jellyfin, Radarr, Sonarr) saisie par
+// Adresse d'un serveur personnel (Jellyfin, Seerr, Radarr, Sonarr) saisie par
 // l'utilisateur : mise en forme et contrôle. Logique pure, testée par
 // scripts/verify-integrations.ts.
 //
-// Le navigateur appelle ce serveur directement. Une page HTTPS ne peut pas
+// Sauf pour Seerr (parsePublicServerUrl, appelé par le Worker), le navigateur
+// appelle ce serveur directement. Une page HTTPS ne peut pas
 // appeler une adresse http:// (contenu mixte), sauf l'appareil lui-même et,
 // sur Chrome et Edge, une adresse IP du réseau local ou un nom en .local.
 
@@ -37,6 +38,45 @@ function isPrivateHost(hostname: string): boolean {
     // 100.64.0.0/10 : adresses des réseaux privés comme Tailscale.
     (a === 100 && b >= 64 && b <= 127)
   );
+}
+
+// Noms réservés aux réseaux privés, introuvables depuis Internet.
+const PRIVATE_SUFFIXES = [
+  "local",
+  "localhost",
+  "lan",
+  "home",
+  "arpa",
+  "internal",
+  "intranet",
+  "corp",
+  "test",
+  "invalid",
+  "example",
+  "onion",
+];
+
+export type PublicServerUrlResult =
+  { ok: true; url: string } | { ok: false; reason: "invalid" | "not-public" };
+
+/** Adresse que le Worker peut appeler lui-même (Seerr) : https et nom de domaine
+ * public. Une adresse IP est refusée : Seancy n'a pas à en sonder. */
+export function parsePublicServerUrl(raw: string): PublicServerUrlResult {
+  // `https://` ajouté d'abord, sinon un nom en .local passerait en http.
+  const text = raw.trim();
+  const parsed = parseServerUrl(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+  if (!parsed.ok) {
+    return { ok: false, reason: parsed.reason === "invalid" ? "invalid" : "not-public" };
+  }
+  const { protocol, hostname } = new URL(parsed.url);
+  const suffix = hostname.split(".").at(-1) ?? "";
+  // Dernière partie en lettres : écarte IPv4, IPv6 et un nom terminé par un point.
+  const isPublic =
+    protocol === "https:" &&
+    hostname.includes(".") &&
+    /^(?:[a-z]+|xn--[a-z0-9-]+)$/.test(suffix) &&
+    !PRIVATE_SUFFIXES.includes(suffix);
+  return isPublic ? { ok: true, url: parsed.url } : { ok: false, reason: "not-public" };
 }
 
 /** `pageIsHttps` : faux seulement en développement local. */

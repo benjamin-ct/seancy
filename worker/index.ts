@@ -91,6 +91,7 @@ import {
   setIntegrationForUser,
 } from "./integrations.ts";
 import { usableSecret } from "./secret-box.ts";
+import { checkSeerr, getSeerrStatus, requestOnSeerr, SeerrError } from "./seerr.ts";
 import { sendPush, ExpiredSubscriptionError } from "./push.ts";
 import {
   isValidEmail,
@@ -2669,6 +2670,68 @@ async function handleWriteIntegration(request: Request, env: Env, name: string):
   return json({ ok: true });
 }
 
+// Seerr, appelé par le Worker (voir worker/seerr.ts) :
+//  - POST …/check : essaie l'adresse et la clé saisies, avant de les enregistrer ;
+//  - GET …/title et POST …/request : état et demande d'un titre, avec le serveur
+//    enregistré sur le compte.
+// En cas d'échec, `kind` dit lequel (SeerrErrorKind) : le message est traduit
+// côté navigateur.
+async function handleSeerr(request: Request, env: Env, action: string): Promise<Response> {
+  const user = await requireUser(request, env);
+  if (user instanceof Response) {
+    return user;
+  }
+  const url = new URL(request.url);
+  if (
+    !(await checkBindingRateLimit(
+      env.LIBRARY_WRITE_RATE_LIMITER,
+      `seerr:user:${user.id}`,
+      url.hostname
+    ))
+  ) {
+    return RATE_LIMIT_RESPONSE();
+  }
+  const secret = usableSecret(env.INTEGRATIONS_KEY);
+  if (!secret) {
+    return json({ kind: "notSaved" }, 503);
+  }
+  if (writeBodyTooLarge(request)) {
+    return BODY_TOO_LARGE_RESPONSE();
+  }
+  const body = request.method === "POST" ? await readJsonObject(request) : null;
+  try {
+    if (action === "check") {
+      const server = cleanConnection("seerr", body);
+      if (!server) {
+        return json({ kind: "unsupported" }, 400);
+      }
+      await checkSeerr(server);
+      return json({ ok: true });
+    }
+    const mediaType = body ? body.mediaType : url.searchParams.get("mediaType");
+    const tmdbId = Number(body ? body.tmdbId : url.searchParams.get("tmdbId"));
+    if (!isMediaType(mediaType) || !Number.isSafeInteger(tmdbId) || tmdbId <= 0) {
+      return json({ error: "Titre invalide." }, 400);
+    }
+    const { seerr } = (await getIntegrationsForUser(env.DB, secret, user.id)).connections;
+    if (!seerr) {
+      return json({ kind: "notSaved" }, 404);
+    }
+    const status = await (action === "request" ? requestOnSeerr : getSeerrStatus)(
+      seerr,
+      mediaType,
+      tmdbId
+    );
+    return json({ status });
+  } catch (err) {
+    // Serveur de l'utilisateur en cause, pas Seancy : rien à journaliser.
+    if (err instanceof SeerrError) {
+      return json({ kind: err.kind }, 502);
+    }
+    throw err;
+  }
+}
+
 // Langue d'interface synchronisée par compte -------------------------------
 //
 // Même garde IDOR que les autres réglages de compte : user.id vient
@@ -3652,6 +3715,11 @@ async function routeRequest(
   const integrationMatch = url.pathname.match(/^\/api\/integrations\/([a-z]+)$/);
   if (integrationMatch && (request.method === "PUT" || request.method === "DELETE")) {
     return handleWriteIntegration(request, env, integrationMatch[1]);
+  }
+
+  const seerrMatch = url.pathname.match(/^\/api\/integrations\/seerr\/(check|title|request)$/);
+  if (seerrMatch && request.method === (seerrMatch[1] === "title" ? "GET" : "POST")) {
+    return handleSeerr(request, env, seerrMatch[1]);
   }
 
   if (url.pathname === "/api/locale" && request.method === "GET") {

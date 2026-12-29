@@ -1,7 +1,7 @@
 // Serveurs personnels reliés (Réglages › Intégrations), gardés sur le compte
 // pour suivre l'utilisateur d'un appareil à l'autre (migration 0026). Le Worker
-// ne fait que les garder, chiffrés : c'est toujours le navigateur qui appelle
-// ces serveurs (src/core/integrations/), jamais le Worker.
+// ne fait que les garder, chiffrés : c'est le navigateur qui appelle ces serveurs
+// (src/core/integrations/), sauf Seerr, appelé par le Worker (seerr.ts).
 import {
   cleanConnection,
   isIntegrationName,

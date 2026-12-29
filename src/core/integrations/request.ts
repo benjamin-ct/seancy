@@ -1,9 +1,12 @@
 // Appel d'un serveur personnel depuis le navigateur, sans passer par le Worker
-// de Seancy : il garde l'adresse et la clé (accountSync.ts), mais n'appelle
-// jamais ces serveurs. Ces erreurs ne sont pas envoyées au journal (logger.ts →
-// Sentry), qui n'a pas à savoir où se trouve le serveur de l'utilisateur.
+// de Seancy : il garde l'adresse et la clé (accountSync.ts), mais n'appelle pas
+// ces serveurs, sauf Seerr (seerr.ts). Ces erreurs ne sont pas envoyées au
+// journal (logger.ts → Sentry), qui n'a pas à savoir où se trouve le serveur de
+// l'utilisateur.
+import type { SeerrErrorKind } from "./connections.ts";
 
 export type IntegrationErrorKind =
+  | SeerrErrorKind
   /** Serveur injoignable, contenu mixte ou CORS : le navigateur ne dit pas lequel. */
   | "unreachable"
   /** Clé ou mot de passe refusé. */

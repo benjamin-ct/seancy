@@ -88,7 +88,7 @@
         "summary": "Qui peut voir votre profil"
       },
       "plateformes": { "title": "Mes plateformes", "summary": "Vos services de streaming" },
-      "integrations": { "title": "Intégrations", "summary": "Jellyfin, Radarr, Sonarr" },
+      "integrations": { "title": "Intégrations", "summary": "Jellyfin, Seerr, Radarr, Sonarr" },
       "recommandations": {
         "title": "Recommandations",
         "summary": "Langues, pays, genres exclus"
@@ -131,13 +131,13 @@
   },
   "integrationsPage": {
     "lead": "Reliez vos propres serveurs à Seancy\u00a0: retrouvez ce que vous avez déjà vu, et ajoutez un titre depuis sa fiche.",
-    "privacy": "Vos serveurs sont enregistrés sur votre compte, clés et jetons chiffrés, et vous suivent sur tous vos appareils. En retirer un le retire partout. Seul votre navigateur leur parle, Seancy ne les appelle jamais.",
+    "privacy": "Vos serveurs sont enregistrés sur votre compte, clés et jetons chiffrés, et vous suivent sur tous vos appareils. En retirer un le retire partout. C'est votre navigateur qui leur parle, sauf à Seerr, que Seancy appelle pour vous.",
     "sync": {
       "failed": "La synchronisation avec votre compte n'a pas abouti. Vos changements restent sur cet appareil en attendant.",
       "unavailable": "L'enregistrement sur votre compte n'est pas disponible pour le moment. Vos serveurs restent sur cet appareil.",
       "retry": "Réessayer"
     },
-    "network": "Votre serveur doit être joignable depuis l'appareil que vous utilisez, de préférence en https. Une adresse locale en http (comme 192.168.1.10) ne marche que sur Chrome et Edge, après avoir accepté l'accès au réseau local.",
+    "network": "Jellyfin, Radarr et Sonarr\u00a0: votre serveur doit être joignable depuis l'appareil que vous utilisez, de préférence en https. Une adresse locale en http (comme 192.168.1.10) ne marche que sur Chrome et Edge, après avoir accepté l'accès au réseau local.",
     "url": "Adresse du serveur",
     "username": "Nom d'utilisateur",
     "password": "Mot de passe",
@@ -151,10 +151,14 @@
       "description": "Importez vos films et épisodes vus, et voyez sur chaque fiche si le titre est chez vous. Votre mot de passe sert une seule fois, il n'est pas gardé.",
       "account": "{{server}}, compte {{user}}",
       "import": "Importer mes titres vus",
-      "importHint": "Ajoute à «\u00a0Déjà vu\u00a0» et à vos séries en cours ce qui est vu sur Jellyfin. Rien n'est retiré de Seancy.",
+      "importHint": "Ajoute à «\u00a0Déjà vu\u00a0» et à vos séries en cours ce qui est vu sur Jellyfin. Rien n'est retiré de Seancy. Ensuite, les nouveaux titres vus arrivent tout seuls.",
+      "importAll": "Tout relire maintenant",
+      "importAllHint": "Reprend toute votre bibliothèque Jellyfin, par exemple si un titre vu manque dans Seancy.",
+      "auto": "Import automatique",
+      "autoHint": "Ce que vous venez de voir sur Jellyfin arrive dans Seancy à l'ouverture, puis toutes les 5 minutes tant que Seancy reste ouvert.",
       "reading": "Lecture de votre bibliothèque…",
       "progress": "{{done}} sur {{total}}",
-      "keepOpen": "Gardez cette page ouverte. Vous pouvez arrêter et reprendre plus tard.",
+      "background": "Vous pouvez continuer à utiliser Seancy. Si vous le fermez, l'import reprend à la prochaine ouverture.",
       "stop": "Arrêter",
       "upToDate": "Tout est déjà dans Seancy.",
       "doneMovies_one": "{{count}} film ajouté",
@@ -164,11 +168,15 @@
       "failed_one": "{{count}} titre n'a pas pu être importé",
       "failed_other": "{{count}} titres n'ont pas pu être importés"
     },
+    "seerr": {
+      "description": "Demandez un film ou une série depuis sa fiche. Seerr choisit Radarr ou Sonarr, le profil et le dossier\u00a0: ce seul lien suffit. Il doit être accessible depuis Internet, en https. La clé d'API se trouve dans Seerr, Settings › General.",
+      "connectedHint": "Vos demandes sont faites avec le compte administrateur de Seerr, celui de la clé d'API."
+    },
     "radarr": {
-      "description": "Ajoutez un film à Radarr depuis sa fiche. La clé d'API se trouve dans Radarr, Settings › General."
+      "description": "Sans Seerr\u00a0: ajoutez un film à Radarr depuis sa fiche. La clé d'API se trouve dans Radarr, Settings › General."
     },
     "sonarr": {
-      "description": "Ajoutez une série à Sonarr (version 4) depuis sa fiche. La clé d'API se trouve dans Sonarr, Settings › General."
+      "description": "Sans Seerr\u00a0: ajoutez une série à Sonarr (version 4) depuis sa fiche. La clé d'API se trouve dans Sonarr, Settings › General."
     },
     "qualityProfile": "Profil de qualité",
     "rootFolder": "Dossier",
@@ -187,7 +195,11 @@
       "unauthorized": "Accès refusé\u00a0: vérifiez vos identifiants ou votre clé.",
       "unsupported": "Ce serveur ne répond pas comme prévu. Vérifiez l'adresse et la version.",
       "failed": "Le serveur a renvoyé une erreur. Réessayez plus tard.",
-      "notReady": "Aucun profil de qualité ou dossier n'est réglé sur ce serveur. Ajoutez-en un, puis réessayez."
+      "notReady": "Aucun profil de qualité ou dossier n'est réglé sur ce serveur. Ajoutez-en un, puis réessayez.",
+      "notPublic": "Seancy ne peut appeler Seerr qu'à une adresse publique en https, avec un nom de domaine. Sur un réseau local, reliez plutôt Radarr et Sonarr.",
+      "offline": "Seerr ne répond pas. Vérifiez l'adresse, et qu'il est accessible depuis Internet.",
+      "refused": "Seerr a refusé cette demande\u00a0: titre bloqué, quota atteint ou droits insuffisants.",
+      "notSaved": "Seerr n'est pas encore enregistré sur votre compte. Réessayez dans un instant."
     }
   },
   "homeServers": {
@@ -207,6 +219,16 @@
     "notMonitored": "Ajouté, non suivi",
     "episodes": "Épisodes téléchargés\u00a0: {{files}} sur {{total}}",
     "noTvdb": "Série inconnue de Sonarr",
+    "seerr": {
+      "none": "Pas encore demandé",
+      "pending": "Demandé, en attente d'accord",
+      "processing": "Demandé, pas encore disponible",
+      "partial": "En partie disponible",
+      "available": "Disponible",
+      "request": "Demander sur Seerr",
+      "requestRest": "Demander la suite",
+      "requesting": "Demande…"
+    },
     "retry": "Réessayer"
   },
   "aboutPage": {
@@ -839,7 +861,7 @@
   "privacyPolicyPage": {
     "title": "Politique de confidentialité",
     "lastUpdated": "Dernière mise à jour : {{date}}",
-    "lastUpdatedValue": "26 décembre 2026",
+    "lastUpdatedValue": "29 décembre 2026",
     "controller": {
       "title": "Responsable du traitement",
       "textBefore": "Seancy est un projet personnel, sans structure commerciale, opéré depuis la France. Le traitement des données décrit ci-dessous relève donc du droit français et du RGPD. Il n'y a pas encore d'adresse de contact publique dédiée : en attendant, vous pouvez nous joindre "
@@ -864,7 +886,7 @@
       },
       "personalServers": {
         "label": "Serveurs personnels",
-        "text": " (si vous en reliez dans Réglages → Intégrations)\u00a0: l'adresse de vos serveurs Jellyfin, Radarr ou Sonarr, leur clé ou jeton d'accès, le nom de votre compte Jellyfin et vos choix d'ajout sont enregistrés sur votre compte, pour vous suivre sur vos appareils. Ils sont chiffrés dans notre base de données et ne servent qu'à cela. Seul votre navigateur appelle ces serveurs, et votre mot de passe Jellyfin n'est jamais enregistré. Retirer un serveur efface aussitôt ce que nous gardons sur lui. Si vous lancez l'import depuis Jellyfin, tous les films et épisodes que vous y avez vus rejoignent votre bibliothèque personnelle, avec leur date de visionnage."
+        "text": " (si vous en reliez dans Réglages → Intégrations)\u00a0: l'adresse de vos serveurs Jellyfin, Seerr, Radarr ou Sonarr, leur clé ou jeton d'accès, le nom de votre compte Jellyfin et vos choix d'ajout et d'import sont enregistrés sur votre compte, pour vous suivre sur vos appareils. Ils sont chiffrés dans notre base de données et ne servent qu'à cela. Votre navigateur appelle lui-même Jellyfin, Radarr et Sonarr. Seerr est appelé par le serveur de Seancy, qui utilise votre clé pour lire l'état du titre affiché et envoyer vos demandes. Votre mot de passe Jellyfin n'est jamais enregistré. Retirer un serveur efface aussitôt ce que nous gardons sur lui. Si vous lancez l'import depuis Jellyfin, tous les films et épisodes que vous y avez vus rejoignent votre bibliothèque personnelle, avec leur date de visionnage. Ce que vous y regardez ensuite s'ajoute automatiquement, sauf si vous coupez l'import automatique."
       },
       "technical": {
         "label": "Données techniques",

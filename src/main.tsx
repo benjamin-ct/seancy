@@ -18,6 +18,7 @@ import { RemindersProvider } from "./core/context/RemindersContext.tsx";
 import { RegionProvider, fetchRegion, loadStoredRegion } from "./core/context/RegionContext.tsx";
 import { RegionAccountSync } from "./core/context/RegionAccountSync.tsx";
 import { IntegrationsAccountSync } from "./core/context/IntegrationsAccountSync.tsx";
+import { JellyfinImportProvider } from "./core/context/JellyfinImportContext.tsx";
 import { DEFAULT_REGION } from "./core/api/releaseBadge.ts";
 import { FavoriteProvidersProvider } from "./core/context/FavoriteProvidersContext.tsx";
 import { FavoriteLanguagesProvider } from "./core/context/FavoriteLanguagesContext.tsx";
@@ -180,9 +181,11 @@ createRoot(rootElement, {
                               <LibraryProvider>
                                 <RemindersProvider>
                                   <IntegrationsAccountSync>
-                                    <ErrorBoundary>
-                                      <App />
-                                    </ErrorBoundary>
+                                    <JellyfinImportProvider>
+                                      <ErrorBoundary>
+                                        <App />
+                                      </ErrorBoundary>
+                                    </JellyfinImportProvider>
                                   </IntegrationsAccountSync>
                                 </RemindersProvider>
                               </LibraryProvider>

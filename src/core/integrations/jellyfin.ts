@@ -85,6 +85,8 @@ export async function connectJellyfin(
     userName: asString(user.Name) || username,
     serverId,
     serverName: asString(info.ServerName) || "Jellyfin",
+    autoImport: true,
+    importedUntil: null,
   };
 }
 
@@ -98,9 +100,12 @@ function playedAt(userData: Record<string, unknown>): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
+/** `keep` : la lecture s'arrête à la première page qui contient un élément écarté. */
 async function listItems(
   connection: JellyfinConnection,
-  params: Record<string, string>
+  params: Record<string, string>,
+  keep: (item: Record<string, unknown>) => boolean = () => true,
+  pageSize = PAGE_SIZE
 ): Promise<Record<string, unknown>[]> {
   const items: Record<string, unknown>[] = [];
   for (;;) {
@@ -111,26 +116,21 @@ async function listItems(
       enableUserData: "true",
       sortBy: "SortName",
       startIndex: String(items.length),
-      limit: String(PAGE_SIZE),
+      limit: String(pageSize),
       ...params,
     });
     const page = asRecord(
       await call(connection, `/Items?${query}`, { timeoutMs: LIST_TIMEOUT_MS })
     );
-    const received = asRecords(page.Items);
-    items.push(...received);
-    if (received.length < PAGE_SIZE) {
+    const kept = asRecords(page.Items).filter(keep);
+    items.push(...kept);
+    if (kept.length < pageSize) {
       return items;
     }
   }
 }
 
-/** Films et séries du serveur rattachés à TMDB (les autres sont ignorés). */
-export async function listJellyfinTitles(connection: JellyfinConnection): Promise<JellyfinTitle[]> {
-  const items = await listItems(connection, {
-    includeItemTypes: "Movie,Series",
-    fields: "ProviderIds",
-  });
+function toTitles(items: Record<string, unknown>[]): JellyfinTitle[] {
   return items.flatMap((item): JellyfinTitle[] => {
     // Le nom du fournisseur peut changer de casse selon l'extension Jellyfin.
     const tmdb = Object.entries(asRecord(item.ProviderIds)).find(
@@ -154,13 +154,7 @@ export async function listJellyfinTitles(connection: JellyfinConnection): Promis
   });
 }
 
-export async function listPlayedEpisodes(
-  connection: JellyfinConnection
-): Promise<JellyfinEpisode[]> {
-  const items = await listItems(connection, {
-    includeItemTypes: "Episode",
-    filters: "IsPlayed",
-  });
+function toEpisodes(items: Record<string, unknown>[]): JellyfinEpisode[] {
   return items.flatMap((item): JellyfinEpisode[] => {
     const seriesItemId = asString(item.SeriesId);
     const seasonNumber = asNumber(item.ParentIndexNumber);
@@ -180,6 +174,61 @@ export async function listPlayedEpisodes(
       lastPlayedAt,
     }));
   });
+}
+
+/** Films et séries du serveur rattachés à TMDB (les autres sont ignorés). */
+export async function listJellyfinTitles(connection: JellyfinConnection): Promise<JellyfinTitle[]> {
+  return toTitles(
+    await listItems(connection, { includeItemTypes: "Movie,Series", fields: "ProviderIds" })
+  );
+}
+
+export async function listPlayedEpisodes(
+  connection: JellyfinConnection
+): Promise<JellyfinEpisode[]> {
+  return toEpisodes(
+    await listItems(connection, { includeItemTypes: "Episode", filters: "IsPlayed" })
+  );
+}
+
+const RECENT_PAGE_SIZE = 100;
+const SERIES_PER_REQUEST = 50;
+
+/** Ce qui a été vu après `since` (heure du serveur) : une seule petite requête
+ * quand rien n'a changé, sans relire toute la bibliothèque. Un titre vu sans
+ * date est laissé à l'import complet. */
+export async function listPlayedSince(
+  connection: JellyfinConnection,
+  since: number
+): Promise<{ titles: JellyfinTitle[]; episodes: JellyfinEpisode[] }> {
+  const items = await listItems(
+    connection,
+    {
+      includeItemTypes: "Movie,Episode",
+      filters: "IsPlayed",
+      fields: "ProviderIds",
+      sortBy: "DatePlayed",
+      sortOrder: "Descending",
+    },
+    (item) => (playedAt(asRecord(item.UserData)) ?? 0) > since,
+    RECENT_PAGE_SIZE
+  );
+  const episodes = toEpisodes(items.filter((item) => item.Type === "Episode"));
+  // L'identifiant TMDB d'un épisode n'est pas celui de sa série : on lit les séries.
+  const seriesIds = [...new Set(episodes.map((episode) => episode.seriesItemId))];
+  const series: Record<string, unknown>[] = [];
+  for (let i = 0; i < seriesIds.length; i += SERIES_PER_REQUEST) {
+    series.push(
+      ...(await listItems(connection, {
+        ids: seriesIds.slice(i, i + SERIES_PER_REQUEST).join(","),
+        fields: "ProviderIds",
+      }))
+    );
+  }
+  return {
+    titles: toTitles([...items.filter((item) => item.Type === "Movie"), ...series]),
+    episodes,
+  };
 }
 
 export async function markJellyfinPlayed(

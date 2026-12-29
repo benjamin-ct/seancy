@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useLibrary } from "../../../core/context/LibraryContext.tsx";
+import { useJellyfinImport } from "../../../core/context/JellyfinImportContext.tsx";
 import type { JellyfinConnection } from "../../../core/integrations/connections.ts";
 import {
   connectJellyfin,
@@ -10,9 +10,8 @@ import {
 import { saveIntegration, useIntegrations } from "../../../core/integrations/store.ts";
 import { SettingsRow } from "../../profile/components/SettingsGroup.tsx";
 import accountStyles from "../../profile/components/AccountSettings.module.css";
-import { importFromJellyfin, type ImportResult } from "../jellyfinImport.ts";
 import { errorKind } from "../../../core/integrations/request.ts";
-import { ConnectedHeader, ErrorLine, TextField, UrlField } from "./IntegrationParts.tsx";
+import { ConnectedHeader, ErrorLine, SwitchRow, TextField, UrlField } from "./IntegrationParts.tsx";
 import { readServerUrl, type FormError } from "./integrationForm.ts";
 import styles from "./Integrations.module.css";
 
@@ -77,39 +76,9 @@ function ConnectForm() {
   );
 }
 
-type ImportState =
-  | { step: "idle" }
-  | { step: "reading" }
-  | { step: "running"; done: number; total: number }
-  | { step: "done"; result: ImportResult }
-  | { step: "error"; error: FormError };
-
 function ImportPanel({ connection }: { connection: JellyfinConnection }) {
   const { t } = useTranslation();
-  const { watched, watchlist, importWatched } = useLibrary();
-  const [state, setState] = useState<ImportState>({ step: "idle" });
-  const abortRef = useRef<AbortController | null>(null);
-
-  // Page quittée ou serveur retiré : l'import s'arrête après le titre en cours,
-  // ce qui est déjà lu est enregistré.
-  useEffect(() => () => abortRef.current?.abort(), []);
-
-  async function run() {
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setState({ step: "reading" });
-    try {
-      const result = await importFromJellyfin(connection, {
-        library: { watched, watchlist },
-        save: importWatched,
-        onProgress: (done, total) => setState({ step: "running", done, total }),
-        signal: controller.signal,
-      });
-      setState({ step: "done", result });
-    } catch (err) {
-      setState({ step: "error", error: errorKind(err) });
-    }
-  }
+  const { state, start, stop } = useJellyfinImport();
 
   if (state.step === "reading") {
     return (
@@ -137,18 +106,16 @@ function ImportPanel({ connection }: { connection: JellyfinConnection }) {
             <span style={{ width: `${(done / total) * 100}%` }} />
           </div>
         </div>
-        <p className={accountStyles.hint}>{t("integrationsPage.jellyfin.keepOpen")}</p>
-        <button
-          type="button"
-          className={accountStyles.secondaryBtn}
-          onClick={() => abortRef.current?.abort()}
-        >
+        <p className={accountStyles.hint}>{t("integrationsPage.jellyfin.background")}</p>
+        <button type="button" className={accountStyles.secondaryBtn} onClick={stop}>
           {t("integrationsPage.jellyfin.stop")}
         </button>
       </div>
     );
   }
 
+  // Tant que le premier import n'est pas allé au bout, rien n'est automatique.
+  const imported = connection.importedUntil !== null;
   const result = state.step === "done" ? state.result : null;
   const summary = result
     ? [
@@ -159,10 +126,26 @@ function ImportPanel({ connection }: { connection: JellyfinConnection }) {
 
   return (
     <div className={styles.import}>
-      <button type="button" className={accountStyles.primaryBtn} onClick={run}>
-        {t("integrationsPage.jellyfin.import")}
+      {imported && (
+        <div className={styles.auto}>
+          <SwitchRow
+            label={t("integrationsPage.jellyfin.auto")}
+            checked={connection.autoImport}
+            onChange={(autoImport) => saveIntegration("jellyfin", { ...connection, autoImport })}
+          />
+          <p className={accountStyles.hint}>{t("integrationsPage.jellyfin.autoHint")}</p>
+        </div>
+      )}
+      <button
+        type="button"
+        className={imported ? accountStyles.secondaryBtn : accountStyles.primaryBtn}
+        onClick={start}
+      >
+        {t(`integrationsPage.jellyfin.${imported ? "importAll" : "import"}`)}
       </button>
-      <p className={accountStyles.hint}>{t("integrationsPage.jellyfin.importHint")}</p>
+      <p className={accountStyles.hint}>
+        {t(`integrationsPage.jellyfin.${imported ? "importAllHint" : "importHint"}`)}
+      </p>
       {result && (
         <div role="status">
           {(summary.length > 0 || result.failed === 0) && (
@@ -185,9 +168,11 @@ function ImportPanel({ connection }: { connection: JellyfinConnection }) {
 export default function JellyfinSettings() {
   const { t } = useTranslation();
   const { jellyfin } = useIntegrations();
+  const { stop } = useJellyfinImport();
 
   function disconnect() {
     if (jellyfin) {
+      stop();
       // Au mieux : un serveur éteint n'empêche pas de le retirer d'ici.
       logoutJellyfin(jellyfin).catch(() => {});
       forgetJellyfinTitles();

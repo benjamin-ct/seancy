@@ -36,6 +36,7 @@
     "src/core/integrations/jellyfin.ts",
     "src/core/integrations/request.ts",
     "src/core/integrations/serverUrl.ts",
+    "src/core/lib/redact.ts",
     "src/core/lib/seriesRatings.ts",
     "src/core/validation/mediaType.ts",
     "src/shared/lib/numericRangeFilter.ts",
@@ -64,6 +65,7 @@
     "worker/cloudflare-usage.ts",
     "worker/vapid.ts",
     "worker/notify-dedup.ts",
-    "worker/secret-box.ts"
+    "worker/secret-box.ts",
+    "worker/seerr.ts"
   ]
 }

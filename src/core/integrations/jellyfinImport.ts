@@ -1,11 +1,17 @@
-// Import des titres vus sur Jellyfin (Réglages › Intégrations) : lit le
-// serveur, complète chaque titre avec sa fiche TMDB (affiche, genres, durée),
-// puis l'ajoute à la bibliothèque par lots.
-import { estimateRuntimeMinutes, getImportDetails } from "../../core/api/tmdb.ts";
-import type { JellyfinConnection } from "../../core/integrations/connections.ts";
-import { isSeriesComplete, planImport } from "../../core/integrations/importPlan.ts";
-import { getJellyfinTitles, listPlayedEpisodes } from "../../core/integrations/jellyfin.ts";
-import type { ImportedTitle, LibraryItem } from "../../core/types/library.ts";
+// Import des titres vus sur Jellyfin : lit le serveur, complète chaque titre
+// avec sa fiche TMDB (affiche, genres, durée), puis l'ajoute à la bibliothèque
+// par lots. Lancé par core/context/JellyfinImportContext.tsx.
+import { estimateRuntimeMinutes, getImportDetails } from "../api/tmdb.ts";
+import { TmdbHttpError } from "../api/tmdbClient.ts";
+import type { ImportedTitle, LibraryItem } from "../types/library.ts";
+import type { JellyfinConnection } from "./connections.ts";
+import { isSeriesComplete, latestPlayedAt, planImport } from "./importPlan.ts";
+import {
+  forgetJellyfinTitles,
+  getJellyfinTitles,
+  listPlayedEpisodes,
+  listPlayedSince,
+} from "./jellyfin.ts";
 
 // Le proxy TMDB accepte 120 requêtes par minute et par adresse IP
 // (worker/index.ts) : une fiche toutes les 600 ms en laisse au reste du site.
@@ -22,10 +28,20 @@ export interface ImportResult {
 }
 
 export interface ImportOptions {
+  /** Ne lire que ce qui a été vu après cette date ; `null` : toute la bibliothèque. */
+  since: number | null;
   library: { watched: LibraryItem[]; watchlist: LibraryItem[] };
   save: (titles: ImportedTitle[]) => void;
   onProgress: (done: number, total: number) => void;
   signal: AbortSignal;
+}
+
+export interface ImportOutcome {
+  result: ImportResult;
+  /** Date de visionnage la plus récente lue sur le serveur. */
+  until: number;
+  /** TMDB indisponible pour au moins un titre : à relire la prochaine fois. */
+  retry: boolean;
 }
 
 function pause(ms: number, signal: AbortSignal): Promise<void> {
@@ -40,16 +56,25 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-export async function importFromJellyfin(
-  connection: JellyfinConnection,
-  { library, save, onProgress, signal }: ImportOptions
-): Promise<ImportResult> {
+async function readServer(connection: JellyfinConnection, since: number | null) {
+  if (since !== null) {
+    return listPlayedSince(connection, since);
+  }
   const [titles, episodes] = await Promise.all([
     getJellyfinTitles(connection, { fresh: true }),
     listPlayedEpisodes(connection),
   ]);
+  return { titles, episodes };
+}
+
+export async function importFromJellyfin(
+  connection: JellyfinConnection,
+  { since, library, save, onProgress, signal }: ImportOptions
+): Promise<ImportOutcome> {
+  const { titles, episodes } = await readServer(connection, since);
   const plan = planImport(titles, episodes, library);
   const result: ImportResult = { movies: 0, series: 0, failed: 0 };
+  let retry = false;
   const knownSeries = new Map(
     [...library.watchlist, ...library.watched]
       .filter((item) => item.mediaType === "tv")
@@ -101,10 +126,10 @@ export async function importFromJellyfin(
       } else {
         result.series++;
       }
-    } catch {
-      // Titre retiré de TMDB, ou TMDB indisponible : compté, puis repris au
-      // prochain import puisqu'il manque toujours à la bibliothèque.
+    } catch (err) {
       result.failed++;
+      // Titre retiré de TMDB : réessayer n'y changerait rien.
+      retry ||= !(err instanceof TmdbHttpError && err.status === 404);
     }
     if (batch.length >= BATCH_SIZE) {
       flush();
@@ -114,5 +139,9 @@ export async function importFromJellyfin(
     }
   }
   flush();
-  return result;
+  if (since !== null && plan.length > 0) {
+    // La fiche d'un titre vu à l'instant ne doit pas le dire encore à voir.
+    forgetJellyfinTitles();
+  }
+  return { result, until: Math.max(since ?? 0, latestPlayedAt(titles, episodes)), retry };
 }

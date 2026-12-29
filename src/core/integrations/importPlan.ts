@@ -22,6 +22,24 @@ function latest(a: number | null, b: number | null): number | null {
   return a === null ? b : b === null ? a : Math.max(a, b);
 }
 
+const DAY_MS = 24 * 60 * 60_000;
+
+/** Date de visionnage la plus récente, 0 s'il n'y en a aucune. Point de départ
+ * de l'import automatique suivant. */
+export function latestPlayedAt(
+  titles: JellyfinTitle[],
+  episodes: JellyfinEpisode[],
+  now = Date.now()
+): number {
+  const dates = [
+    // Un film commencé a une date lui aussi, mais n'est pas encore vu.
+    ...titles.filter((title) => title.mediaType === "movie" && title.played),
+    ...episodes,
+  ].map((item) => item.lastPlayedAt ?? 0);
+  // Une date absurde (2099) ferait ignorer tout ce qui est vu d'ici là.
+  return dates.reduce((max, date) => (date > max && date < now + DAY_MS ? date : max), 0);
+}
+
 export function planImport(
   titles: JellyfinTitle[],
   episodes: JellyfinEpisode[],

@@ -2,7 +2,8 @@ import { parseServerUrl } from "../../../core/integrations/serverUrl.ts";
 import type { IntegrationErrorKind } from "../../../core/integrations/request.ts";
 
 /** Clé du message affiché, voir integrationsPage.errors. */
-export type FormError = IntegrationErrorKind | "invalidUrl" | "needsHttps" | "notReady";
+export type FormError =
+  IntegrationErrorKind | "invalidUrl" | "needsHttps" | "notPublic" | "notReady";
 
 /** Adresse prête à l'emploi, ou l'erreur à afficher. */
 export function readServerUrl(raw: string): { url: string } | { error: FormError } {

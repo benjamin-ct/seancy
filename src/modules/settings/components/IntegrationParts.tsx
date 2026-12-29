@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes, ReactNode } from "react";
+import { useId, type InputHTMLAttributes, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import Icon from "../../../shared/components/Icon/Icon.tsx";
 import { parseServerUrl } from "../../../core/integrations/serverUrl.ts";
@@ -6,7 +6,7 @@ import accountStyles from "../../profile/components/AccountSettings.module.css";
 import type { FormError } from "./integrationForm.ts";
 import styles from "./Integrations.module.css";
 
-// Éléments communs aux trois serveurs de Réglages › Intégrations.
+// Éléments communs aux serveurs de Réglages › Intégrations.
 
 interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label: string;
@@ -65,6 +65,31 @@ export function ErrorLine({ error }: { error: FormError | null }) {
   ) : null;
 }
 
+export function SwitchRow({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const labelId = useId();
+  return (
+    <div className={styles.switchRow}>
+      <span id={labelId}>{label}</span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-labelledby={labelId}
+        className={`${accountStyles.switch} ${checked ? accountStyles.switchOn : ""}`}
+        onClick={() => onChange(!checked)}
+      />
+    </div>
+  );
+}
+
 export function ConnectedHeader({
   detail,
   url,
@@ -76,7 +101,7 @@ export function ConnectedHeader({
   url: string;
   onDisconnect: () => void;
   disabled?: boolean;
-  /** Nom complet du bouton : trois « Retirer » se suivent sur la page. */
+  /** Nom complet du bouton : plusieurs « Retirer » se suivent sur la page. */
   disconnectLabel: string;
 }) {
   const { t } = useTranslation();

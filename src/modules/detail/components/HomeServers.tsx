@@ -7,7 +7,11 @@ import {
   type ArrApp,
   type ArrStatus,
 } from "../../../core/integrations/arr.ts";
-import type { ArrConnection, JellyfinConnection } from "../../../core/integrations/connections.ts";
+import type {
+  ArrConnection,
+  JellyfinConnection,
+  SeerrStatus,
+} from "../../../core/integrations/connections.ts";
 import {
   forgetJellyfinTitles,
   getJellyfinTitles,
@@ -16,6 +20,7 @@ import {
   type JellyfinTitle,
 } from "../../../core/integrations/jellyfin.ts";
 import { errorKind, type IntegrationErrorKind } from "../../../core/integrations/request.ts";
+import { getSeerrStatus, requestOnSeerr } from "../../../core/integrations/seerr.ts";
 import { useIntegrations } from "../../../core/integrations/store.ts";
 import type { MediaType } from "../../../core/types/tmdb.ts";
 import styles from "./HomeServers.module.css";
@@ -159,6 +164,70 @@ function JellyfinRow({
   );
 }
 
+function SeerrRow({ mediaType, tmdbId }: Omit<TitleProps, "title">) {
+  const { t } = useTranslation();
+  const [state, setState] = useState<Loaded<SeerrStatus>>({ step: "loading" });
+  const [reloadKey, setReloadKey] = useState(0);
+  const [requesting, setRequesting] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setState({ step: "loading" });
+    getSeerrStatus(mediaType, tmdbId)
+      .then((value) => !cancelled && setState({ step: "ready", value }))
+      .catch((err: unknown) => !cancelled && setState({ step: "error", error: errorKind(err) }));
+    return () => {
+      cancelled = true;
+    };
+  }, [mediaType, tmdbId, reloadKey]);
+
+  if (state.step === "loading") {
+    return <ServerRow name="Seerr" status={t("homeServers.checking")} />;
+  }
+  if (state.step === "error") {
+    return (
+      <ServerRow name="Seerr" status={t(`integrationsPage.errors.${state.error}`)}>
+        <RetryButton name="Seerr" onClick={() => setReloadKey((key) => key + 1)} />
+      </ServerRow>
+    );
+  }
+
+  async function request() {
+    setRequesting(true);
+    try {
+      setState({ step: "ready", value: await requestOnSeerr(mediaType, tmdbId) });
+    } catch (err) {
+      setState({ step: "error", error: errorKind(err) });
+    } finally {
+      setRequesting(false);
+    }
+  }
+
+  const status = state.value;
+  // Série en partie disponible : Seerr ne demande que les saisons qui manquent.
+  const canRequest = status === "none" || (status === "partial" && mediaType === "tv");
+  return (
+    <ServerRow
+      name="Seerr"
+      status={t(`homeServers.seerr.${status}`)}
+      ok={status === "available" || status === "partial"}
+    >
+      {canRequest && (
+        <button
+          type="button"
+          className={`${styles.btn} ${status === "none" ? styles.btnMain : ""}`}
+          onClick={request}
+          disabled={requesting}
+        >
+          {requesting
+            ? t("homeServers.seerr.requesting")
+            : t(`homeServers.seerr.${status === "none" ? "request" : "requestRest"}`)}
+        </button>
+      )}
+    </ServerRow>
+  );
+}
+
 /** `externalId` à `null` : série que TMDB ne relie pas à TheTVDB. */
 type ArrState = Loaded<{ externalId: number | null; status: ArrStatus | null }>;
 
@@ -258,12 +327,12 @@ export default function HomeServers({
   const { t } = useTranslation();
   const integrations = useIntegrations();
   const app: ArrApp = mediaType === "movie" ? "radarr" : "sonarr";
-  const { jellyfin, [app]: arr } = integrations;
+  const { jellyfin, seerr, [app]: arr } = integrations;
   // Lignes propres à chaque titre : une réponse tardive (ajout, marquer vu) ne
   // s'affiche pas sur la fiche ouverte entre-temps.
   const titleKey = `${mediaType}:${tmdbId}`;
 
-  if (!jellyfin && !arr) {
+  if (!jellyfin && !seerr && !arr) {
     return null;
   }
   return (
@@ -280,6 +349,7 @@ export default function HomeServers({
             watched={watched}
           />
         )}
+        {seerr && <SeerrRow key={`seerr:${titleKey}`} mediaType={mediaType} tmdbId={tmdbId} />}
         {arr && <ArrRow key={`${app}:${titleKey}`} app={app} connection={arr} tmdbId={tmdbId} />}
       </ul>
     </section>

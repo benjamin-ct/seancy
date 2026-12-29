@@ -88,7 +88,7 @@
         "summary": "Who can see your profile"
       },
       "plateformes": { "title": "My platforms", "summary": "Your streaming services" },
-      "integrations": { "title": "Integrations", "summary": "Jellyfin, Radarr, Sonarr" },
+      "integrations": { "title": "Integrations", "summary": "Jellyfin, Seerr, Radarr, Sonarr" },
       "recommandations": {
         "title": "Recommendations",
         "summary": "Languages, countries, excluded genres"
@@ -131,13 +131,13 @@
   },
   "integrationsPage": {
     "lead": "Connect your own servers to Seancy: bring in what you have already watched, and add a title from its page.",
-    "privacy": "Your servers are saved to your account, with keys and tokens encrypted, and follow you on all your devices. Removing one removes it everywhere. Only your browser talks to them, Seancy never does.",
+    "privacy": "Your servers are saved to your account, with keys and tokens encrypted, and follow you on all your devices. Removing one removes it everywhere. Your browser talks to them directly, except for Seerr, which Seancy calls for you.",
     "sync": {
       "failed": "Syncing with your account did not go through. Your changes stay on this device in the meantime.",
       "unavailable": "Saving to your account is not available right now. Your servers stay on this device.",
       "retry": "Try again"
     },
-    "network": "Your server must be reachable from the device you are using, preferably over https. A local http address (such as 192.168.1.10) only works in Chrome and Edge, once you allow access to the local network.",
+    "network": "Jellyfin, Radarr and Sonarr: your server must be reachable from the device you are using, preferably over https. A local http address (such as 192.168.1.10) only works in Chrome and Edge, once you allow access to the local network.",
     "url": "Server address",
     "username": "Username",
     "password": "Password",
@@ -151,10 +151,14 @@
       "description": "Import the movies and episodes you have watched, and see on each page whether you own the title. Your password is used once and is not kept.",
       "account": "{{server}}, account {{user}}",
       "import": "Import what I've watched",
-      "importHint": "Adds what you have watched on Jellyfin to “Watched” and to your shows in progress. Nothing is removed from Seancy.",
+      "importHint": "Adds what you have watched on Jellyfin to “Watched” and to your shows in progress. Nothing is removed from Seancy. After that, newly watched titles come in on their own.",
+      "importAll": "Read everything again",
+      "importAllHint": "Goes through your whole Jellyfin library, for example if a watched title is missing from Seancy.",
+      "auto": "Automatic import",
+      "autoHint": "What you have just watched on Jellyfin reaches Seancy when you open it, then every 5 minutes while Seancy stays open.",
       "reading": "Reading your library…",
       "progress": "{{done}} of {{total}}",
-      "keepOpen": "Keep this page open. You can stop and pick up again later.",
+      "background": "You can keep using Seancy. If you close it, the import resumes the next time you open it.",
       "stop": "Stop",
       "upToDate": "Everything is already in Seancy.",
       "doneMovies_one": "{{count}} movie added",
@@ -164,11 +168,15 @@
       "failed_one": "{{count}} title could not be imported",
       "failed_other": "{{count}} titles could not be imported"
     },
+    "seerr": {
+      "description": "Request a movie or a show from its page. Seerr picks Radarr or Sonarr, the profile and the folder: this one link is enough. It must be reachable from the internet, over https. The API key is in Seerr, under Settings › General.",
+      "connectedHint": "Your requests are made with Seerr's administrator account, the one the API key belongs to."
+    },
     "radarr": {
-      "description": "Add a movie to Radarr from its page. The API key is in Radarr, under Settings › General."
+      "description": "Without Seerr: add a movie to Radarr from its page. The API key is in Radarr, under Settings › General."
     },
     "sonarr": {
-      "description": "Add a show to Sonarr (version 4) from its page. The API key is in Sonarr, under Settings › General."
+      "description": "Without Seerr: add a show to Sonarr (version 4) from its page. The API key is in Sonarr, under Settings › General."
     },
     "qualityProfile": "Quality profile",
     "rootFolder": "Folder",
@@ -187,7 +195,11 @@
       "unauthorized": "Access denied: check your credentials or your key.",
       "unsupported": "This server did not answer as expected. Check the address and the version.",
       "failed": "The server returned an error. Please try again later.",
-      "notReady": "No quality profile or folder is set up on this server. Add one, then try again."
+      "notReady": "No quality profile or folder is set up on this server. Add one, then try again.",
+      "notPublic": "Seancy can only call Seerr at a public https address with a domain name. On a local network, connect Radarr and Sonarr instead.",
+      "offline": "Seerr is not answering. Check the address, and that it can be reached from the internet.",
+      "refused": "Seerr refused this request: blocked title, quota reached or missing permissions.",
+      "notSaved": "Seerr is not saved to your account yet. Try again in a moment."
     }
   },
   "homeServers": {
@@ -207,6 +219,16 @@
     "notMonitored": "Added, not monitored",
     "episodes": "Episodes downloaded: {{files}} of {{total}}",
     "noTvdb": "Show unknown to Sonarr",
+    "seerr": {
+      "none": "Not requested yet",
+      "pending": "Requested, waiting for approval",
+      "processing": "Requested, not available yet",
+      "partial": "Partly available",
+      "available": "Available",
+      "request": "Request on Seerr",
+      "requestRest": "Request the rest",
+      "requesting": "Requesting…"
+    },
     "retry": "Try again"
   },
   "aboutPage": {
@@ -839,7 +861,7 @@
   "privacyPolicyPage": {
     "title": "Privacy Policy",
     "lastUpdated": "Last updated: {{date}}",
-    "lastUpdatedValue": "December 26, 2026",
+    "lastUpdatedValue": "December 29, 2026",
     "controller": {
       "title": "Data controller",
       "textBefore": "Seancy is a personal project, with no commercial structure, operated from France. The data processing described below is therefore governed by French law and the GDPR. There isn't a dedicated public contact address yet: in the meantime, you can reach us "
@@ -864,7 +886,7 @@
       },
       "personalServers": {
         "label": "Personal servers",
-        "text": " (if you connect any in Settings → Integrations): the address of your Jellyfin, Radarr or Sonarr servers, their key or access token, your Jellyfin account name and your preferences for adding titles are saved to your account, so that they follow you on your devices. They are encrypted in our database and used for nothing else. Only your browser calls these servers, and your Jellyfin password is never saved. Removing a server immediately erases what we keep about it. If you run the import from Jellyfin, all the movies and episodes you have watched there are added to your personal library, with their viewing date."
+        "text": " (if you connect any in Settings → Integrations): the address of your Jellyfin, Seerr, Radarr or Sonarr servers, their key or access token, your Jellyfin account name and your preferences for adding and importing titles are saved to your account, so that they follow you on your devices. They are encrypted in our database and used for nothing else. Your browser calls Jellyfin, Radarr and Sonarr itself. Seerr is called by Seancy's server, which uses your key to read the status of the title on screen and to send your requests. Your Jellyfin password is never saved. Removing a server immediately erases what we keep about it. If you run the import from Jellyfin, all the movies and episodes you have watched there are added to your personal library, with their viewing date. What you watch there afterwards is added automatically, unless you turn automatic import off."
       },
       "technical": {
         "label": "Technical data",

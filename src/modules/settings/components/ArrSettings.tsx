@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import Icon from "../../../shared/components/Icon/Icon.tsx";
 import { loadArrChoices, type ArrApp, type ArrChoices } from "../../../core/integrations/arr.ts";
@@ -11,7 +11,7 @@ import { saveIntegration, useIntegrations } from "../../../core/integrations/sto
 import { SettingsRow } from "../../profile/components/SettingsGroup.tsx";
 import accountStyles from "../../profile/components/AccountSettings.module.css";
 import { errorKind } from "../../../core/integrations/request.ts";
-import { ConnectedHeader, ErrorLine, TextField, UrlField } from "./IntegrationParts.tsx";
+import { ConnectedHeader, ErrorLine, SwitchRow, TextField, UrlField } from "./IntegrationParts.tsx";
 import { readServerUrl, type FormError } from "./integrationForm.ts";
 import styles from "./Integrations.module.css";
 
@@ -137,7 +137,6 @@ function AddOptions({
   initialChoices: ArrChoices | null;
 }) {
   const { t } = useTranslation();
-  const switchId = useId();
   const [choices, setChoices] = useState(initialChoices);
   const [error, setError] = useState<FormError | null>(null);
   const { url, apiKey } = connection;
@@ -189,17 +188,11 @@ function AddOptions({
           onChange={(monitor) => update({ monitor })}
         />
       )}
-      <div className={styles.switchRow}>
-        <span id={switchId}>{t("integrationsPage.searchOnAdd")}</span>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={connection.searchOnAdd}
-          aria-labelledby={switchId}
-          className={`${accountStyles.switch} ${connection.searchOnAdd ? accountStyles.switchOn : ""}`}
-          onClick={() => update({ searchOnAdd: !connection.searchOnAdd })}
-        />
-      </div>
+      <SwitchRow
+        label={t("integrationsPage.searchOnAdd")}
+        checked={connection.searchOnAdd}
+        onChange={(searchOnAdd) => update({ searchOnAdd })}
+      />
     </div>
   );
 }

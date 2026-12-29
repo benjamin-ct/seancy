@@ -88,6 +88,9 @@ type PendingOp =
   | { action: "delete"; mediaType: MediaType; id: number };
 
 interface LibraryContextValue {
+  /** Bibliothèque du compte lue depuis l'ouverture. Cette lecture remplace la
+   * copie locale : un ajout automatique fait avant serait perdu. */
+  accountLoaded: boolean;
   watched: LibraryItem[];
   watchlist: LibraryItem[];
   watchedIds: Set<string>;
@@ -294,6 +297,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   // ref à true pendant l'opération pour que l'effet de push (plus bas) ne
   // renvoie pas aussitôt au serveur les données qu'on vient de recevoir.
   const syncingRef = useRef(false);
+  const [accountLoaded, setAccountLoaded] = useState(false);
   // File des changements pas encore envoyés au serveur : clé "mediaType:id"
   // -> opération finale à appliquer (upsert avec l'item complet, ou delete).
   const pendingOpsRef = useRef(new Map<string, PendingOp>());
@@ -449,7 +453,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       return;
     }
     let cancelled = false;
+    let received = false;
     syncingRef.current = true;
+    setAccountLoaded(false);
 
     fetch("/api/library")
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error("sync failed"))))
@@ -457,6 +463,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
         if (cancelled) {
           return;
         }
+        received = true;
         const alreadySyncedFor = storageGet(SYNCED_FOR_KEY);
         if (alreadySyncedFor === email) {
           setState({ watched: remote.watched || {}, watchlist: remote.watchlist || {} });
@@ -481,6 +488,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         if (!cancelled) {
           syncingRef.current = false;
+          setAccountLoaded(received);
         }
       });
 
@@ -1433,6 +1441,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<LibraryContextValue>(() => {
     return {
+      accountLoaded,
       watched: Object.values(state.watched).sort((a, b) => b.addedAt - a.addedAt),
       watchlist: orderedWatchlist,
       watchedIds: new Set(Object.keys(state.watched)),
@@ -1467,6 +1476,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       reorderList: gated(reorderList, undefined),
     };
   }, [
+    accountLoaded,
     gated,
     actions,
     state,

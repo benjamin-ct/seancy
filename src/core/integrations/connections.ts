@@ -1,9 +1,9 @@
 // Serveurs reliés (Réglages › Intégrations) : forme commune à l'appareil
 // (store.ts) et au compte (worker/integrations.ts), et contrôle de ce qui vient
 // de l'un ou de l'autre. Logique pure, testée par scripts/verify-integrations.ts.
-import { parseServerUrl } from "./serverUrl.ts";
+import { parsePublicServerUrl, parseServerUrl } from "./serverUrl.ts";
 
-export const INTEGRATION_NAMES = ["jellyfin", "radarr", "sonarr"] as const;
+export const INTEGRATION_NAMES = ["jellyfin", "seerr", "radarr", "sonarr"] as const;
 export type IntegrationName = (typeof INTEGRATION_NAMES)[number];
 
 export interface JellyfinConnection {
@@ -15,7 +15,38 @@ export interface JellyfinConnection {
   userName: string;
   serverId: string;
   serverName: string;
+  /** Importer les titres vus sans clic (core/context/JellyfinImportContext.tsx). */
+  autoImport: boolean;
+  /** Date de visionnage la plus récente déjà importée (heure du serveur), `null`
+   * avant le premier import complet, toujours lancé à la main. L'import
+   * automatique ne lit que ce qui est plus récent : un titre retiré de Seancy
+   * n'y revient donc pas. */
+  importedUntil: number | null;
 }
+
+/** Seerr (ex-Overseerr et Jellyseerr). Appelé par le Worker, voir worker/seerr.ts. */
+export interface SeerrConnection {
+  url: string;
+  apiKey: string;
+}
+
+/** Où en est un titre dans Seerr. `none` : jamais demandé. */
+export type SeerrStatus = "none" | "pending" | "processing" | "partial" | "available";
+
+/** Ce que le Worker répond quand un appel à Seerr n'aboutit pas. */
+export const SEERR_ERROR_KINDS = [
+  /** Le Worker n'arrive pas à joindre le serveur depuis Internet. */
+  "offline",
+  "unauthorized",
+  /** Le serveur répond, mais ce n'est pas Seerr. */
+  "unsupported",
+  /** Demande refusée par Seerr : titre bloqué, quota ou droits. */
+  "refused",
+  /** Serveur pas (encore) enregistré sur le compte, d'où le Worker lit la clé. */
+  "notSaved",
+  "failed",
+] as const;
+export type SeerrErrorKind = (typeof SEERR_ERROR_KINDS)[number];
 
 /** Ce que Sonarr surveille quand on ajoute une série. */
 export const SONARR_MONITOR_OPTIONS = ["all", "future", "firstSeason", "none"] as const;
@@ -37,6 +68,7 @@ export interface ArrConnection extends ArrServer {
 
 export interface Integrations {
   jellyfin?: JellyfinConnection;
+  seerr?: SeerrConnection;
   radarr?: ArrConnection;
   sonarr?: ArrConnection;
 }
@@ -81,7 +113,19 @@ function cleanJellyfin(raw: Record<string, unknown>): JellyfinConnection | null 
     userName: cleanText(raw.userName) ?? "",
     serverId,
     serverName: cleanText(raw.serverName) ?? "Jellyfin",
+    autoImport: raw.autoImport !== false,
+    importedUntil: Number.isSafeInteger(raw.importedUntil) ? (raw.importedUntil as number) : null,
   };
+}
+
+function cleanSeerr(raw: Record<string, unknown>): SeerrConnection | null {
+  const parsed = parsePublicServerUrl(cleanText(raw.url) ?? "");
+  const apiKey = cleanText(raw.apiKey);
+  // Une clé part en en-tête HTTP : ni espace ni caractère accentué.
+  if (!parsed.ok || !apiKey || !/^[\x21-\x7e]+$/.test(apiKey)) {
+    return null;
+  }
+  return { url: parsed.url, apiKey };
 }
 
 function cleanArr(raw: Record<string, unknown>): ArrConnection | null {
@@ -104,7 +148,7 @@ function cleanArr(raw: Record<string, unknown>): ArrConnection | null {
 
 const CLEANERS: {
   [K in IntegrationName]: (raw: Record<string, unknown>) => NonNullable<Integrations[K]> | null;
-} = { jellyfin: cleanJellyfin, radarr: cleanArr, sonarr: cleanArr };
+} = { jellyfin: cleanJellyfin, seerr: cleanSeerr, radarr: cleanArr, sonarr: cleanArr };
 
 /** Champs connus seulement, `null` si le serveur n'est pas utilisable. */
 export function cleanConnection<K extends IntegrationName>(

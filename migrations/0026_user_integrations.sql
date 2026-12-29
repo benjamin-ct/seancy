@@ -1,5 +1,5 @@
 -- Serveurs personnels reliés au compte (Réglages › Intégrations : Jellyfin,
--- Radarr, Sonarr), pour les retrouver sur tous les appareils. `data` contient
+-- Seerr, Radarr, Sonarr), pour les retrouver sur tous les appareils. `data` contient
 -- l'adresse, la clé ou le jeton et les réglages, chiffrés par le Worker avec
 -- le secret INTEGRATIONS_KEY (voir worker/integrations.ts et
 -- worker/secret-box.ts) : une copie de la base seule ne donne accès à aucun

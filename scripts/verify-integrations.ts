@@ -1,6 +1,8 @@
-// Tests des intégrations Jellyfin / Radarr / Sonarr (src/core/integrations/) :
-// adresse saisie, plan d'import, synchronisation avec le compte, chiffrement
-// (worker/secret-box.ts), et clients HTTP contre de faux serveurs locaux.
+// Tests des intégrations Jellyfin / Seerr / Radarr / Sonarr
+// (src/core/integrations/, worker/seerr.ts) : adresse saisie, plan d'import,
+// synchronisation avec le compte, chiffrement (worker/secret-box.ts), clés
+// masquées dans les journaux (src/core/lib/redact.ts), et clients HTTP contre
+// de faux serveurs locaux.
 // Script autonome (pas de framework de test dans ce repo), comme les autres
 // scripts verify:*.
 
@@ -13,18 +15,25 @@ import {
   mergeAccount,
   type ArrConnection,
 } from "../src/core/integrations/connections.ts";
-import { isSeriesComplete, planImport } from "../src/core/integrations/importPlan.ts";
+import {
+  isSeriesComplete,
+  latestPlayedAt,
+  planImport,
+} from "../src/core/integrations/importPlan.ts";
 import {
   connectJellyfin,
   jellyfinItemUrl,
   listJellyfinTitles,
   listPlayedEpisodes,
+  listPlayedSince,
   markJellyfinPlayed,
 } from "../src/core/integrations/jellyfin.ts";
 import { errorKind } from "../src/core/integrations/request.ts";
-import { parseServerUrl } from "../src/core/integrations/serverUrl.ts";
+import { parsePublicServerUrl, parseServerUrl } from "../src/core/integrations/serverUrl.ts";
+import { redactError, redactEvent, redactText } from "../src/core/lib/redact.ts";
 import type { LibraryItem } from "../src/core/types/library.ts";
 import { seal, unseal, usableSecret } from "../worker/secret-box.ts";
+import { checkSeerr, getSeerrStatus, requestOnSeerr, SeerrError } from "../worker/seerr.ts";
 
 let passed = 0;
 let failed = 0;
@@ -46,7 +55,7 @@ async function failure(promise: Promise<unknown>): Promise<string> {
     await promise;
     return "aucune erreur";
   } catch (err) {
-    return errorKind(err);
+    return err instanceof SeerrError ? err.kind : errorKind(err);
   }
 }
 
@@ -74,6 +83,79 @@ for (const [raw, expected] of [
   check(`adresse « ${raw} »`, result.ok ? result.url : result.reason, expected);
 }
 
+for (const [raw, expected] of [
+  ["seerr.exemple.fr", "https://seerr.exemple.fr"],
+  ["https://exemple.fr:8443/seerr/", "https://exemple.fr:8443/seerr"],
+  ["http://seerr.exemple.fr", "not-public"],
+  ["192.168.1.10:5055", "not-public"],
+  ["https://8.8.8.8", "not-public"],
+  ["https://0x7f000001", "not-public"],
+  ["https://[::1]", "not-public"],
+  ["https://localhost", "not-public"],
+  ["nas.local:5055", "not-public"],
+  ["https://seerr.internal", "not-public"],
+  ["https://seerr.exemple.local.", "not-public"],
+  ["https://moi:secret@exemple.fr", "invalid"],
+  ["", "invalid"],
+] as const) {
+  const result = parsePublicServerUrl(raw);
+  check(`adresse de Seerr « ${raw} »`, result.ok ? result.url : result.reason, expected);
+}
+
+// Journaux ----------------------------------------------------------------
+
+for (const [raw, expected] of [
+  ['corps {"url":"https://a.fr","apiKey":"abc123"}', "abc123"],
+  ['corps {\\"apiKey\\":\\"abc123\\",\\"x\\":1}', "abc123"],
+  ["GET https://a.fr/movie?api_key=abc123&page=2", "abc123"],
+  ["X-Api-Key: abc123", "abc123"],
+  ['Authorization: MediaBrowser Client="Seancy", Token="abc123"', "abc123"],
+  ["Authorization: Bearer abc123", "abc123"],
+  ["{ AccessToken: 'abc123' }", "abc123"],
+  ["password=abc123", "abc123"],
+  ["https://moi:abc123@exemple.fr/x", "abc123"],
+] as const) {
+  check(`clé masquée : ${raw}`, redactText(raw).includes(expected), false);
+}
+for (const text of [
+  "Affiche /abc.jpg inaccessible (404)",
+  "GET https://a.fr/movie?page=2&language=fr",
+  "Unexpected token '<', \"<!doctype \"... is not valid JSON",
+  "TMDB_API_KEY manquant dans les secrets du Worker.",
+]) {
+  check(`texte sans clé inchangé : ${text}`, redactText(text), text);
+}
+check(
+  "très long texte masqué sans délai",
+  (() => {
+    const started = Date.now();
+    redactText("a-".repeat(200_000));
+    return Date.now() - started < 2000;
+  })(),
+  true
+);
+const plainError = new TypeError("réseau coupé");
+check("erreur sans clé : même objet", redactError(plainError) === plainError, true);
+const leaky = redactError(new TypeError('refus de {"apiKey":"abc123"}')) as Error;
+check(
+  "erreur avec une clé : masquée dans le message et la pile, type gardé",
+  [leaky.name, `${leaky.message}${leaky.stack}`.includes("abc123")],
+  ["TypeError", false]
+);
+const event = {
+  message: "apiKey=abc123",
+  exception: { values: [{ value: 'token: "abc123"' }, {}] },
+  breadcrumbs: [{ category: "console", data: { arguments: [{ apiKey: "abc123", page: 2 }] } }],
+  extra: { message: "x-api-key: abc123" },
+  request: { url: "https://seancy.com/api/integrations/radarr", data: { apiKey: "abc123" } },
+};
+redactEvent(event);
+check(
+  "événement Sentry : aucune clé, corps de la requête retiré, reste gardé",
+  [JSON.stringify(event).includes("abc123"), "data" in event.request, event.request.url],
+  [false, false, "https://seancy.com/api/integrations/radarr"]
+);
+
 // Serveurs enregistrés sur le compte --------------------------------------
 
 const radarr: ArrConnection = {
@@ -92,10 +174,27 @@ const jellyfin = {
   userName: "Léa",
   serverId: "srv",
   serverName: "Salon",
+  autoImport: true,
+  importedUntil: 1000,
 };
 
 check("serveur : champs inconnus retirés", cleanConnection("radarr", { ...radarr, x: 1 }), radarr);
 check("Jellyfin : relu tel quel", cleanConnection("jellyfin", jellyfin), jellyfin);
+check(
+  "Jellyfin : premier import pas encore fait, date illisible ignorée",
+  cleanConnection("jellyfin", { ...jellyfin, importedUntil: "hier" })?.importedUntil,
+  null
+);
+const seerr = { url: "https://seerr.exemple.fr", apiKey: "cle" };
+check("Seerr : relu tel quel", cleanConnection("seerr", { ...seerr, x: 1 }), seerr);
+check(
+  "Seerr refusé : adresse locale, clé impossible en en-tête",
+  [
+    cleanConnection("seerr", { ...seerr, url: "http://192.168.1.10:5055" }),
+    cleanConnection("seerr", { ...seerr, apiKey: "clé\nx: y" }),
+  ],
+  [null, null]
+);
 for (const [name, change] of [
   ["sans clé", { apiKey: "" }],
   ["adresse javascript:", { url: "javascript:alert(1)" }],
@@ -260,6 +359,21 @@ check(
 );
 check("série incomplète : une saison manque", isSeriesComplete(["2-1"], seasons, lastAired), false);
 check("série sans épisode diffusé", isSeriesComplete([], seasons, null), false);
+check(
+  "import automatique : repart du dernier titre vu, ni commencé ni daté de 2099",
+  latestPlayedAt(
+    [
+      movie("a", 1, true, 10),
+      movie("b", 2, false, 50),
+      movie("c", 3, true, Date.UTC(2099, 0, 1)),
+      movie("d", 4, true, null),
+    ],
+    [watchedEpisode(1, 30)],
+    1000
+  ),
+  30
+);
+check("import automatique : rien de daté", latestPlayedAt([], []), 0);
 
 // Faux serveurs -----------------------------------------------------------
 
@@ -267,10 +381,21 @@ interface Call {
   method: string;
   url: URL;
   headers: IncomingMessage["headers"];
+  raw: string;
   body: Record<string, unknown>;
 }
 
-/** `undefined` : 404. Un nombre : ce statut, sans corps. */
+function parseBody(raw: string): Record<string, unknown> {
+  try {
+    return JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    // Pas de corps, ou enveloppe Sentry (un JSON par ligne).
+    return {};
+  }
+}
+
+/** `undefined` : 404. Un nombre : ce statut, sans corps. Un objet avec
+ * `__status` (et `__location`) : ce statut, avec un corps. */
 type Handler = (call: Call) => unknown;
 
 async function withServer(
@@ -286,7 +411,8 @@ async function withServer(
         method: req.method ?? "",
         url: new URL(req.url ?? "/", "http://test"),
         headers: req.headers,
-        body: raw ? (JSON.parse(raw) as Record<string, unknown>) : {},
+        raw,
+        body: parseBody(raw),
       };
       calls.push(call);
       const answer = handler(call);
@@ -294,6 +420,10 @@ async function withServer(
         res.writeHead(typeof answer === "number" ? answer : 404).end();
         return;
       }
+      const { __status: status = 200, __location: location } = (
+        typeof answer === "object" ? answer : {}
+      ) as { __status?: number; __location?: string };
+      res.writeHead(status, location ? { location } : {});
       res.end(typeof answer === "string" ? answer : JSON.stringify(answer));
     });
   });
@@ -305,6 +435,55 @@ async function withServer(
     await new Promise((resolve) => server.close(resolve));
   }
 }
+
+// Une vraie erreur du Worker, du SDK Sentry jusqu'au réseau : la requête reçue
+// porte une clé, le Worker vient d'appeler un serveur privé, l'erreur répète la clé.
+interface FetchHandler {
+  fetch(request: Request, env: object, ctx: object): Promise<Response>;
+}
+// Chemin dynamique : un import normal amènerait ici les types Cloudflare de tout le Worker.
+const { withSentry } = (await import(new URL("../worker/sentry.ts", import.meta.url).href)) as {
+  withSentry: (handler: FetchHandler) => FetchHandler;
+};
+await withServer(
+  () => ({}),
+  async (url, calls) => {
+    const env = { SENTRY_DSN: `${url.replace("http://", "http://public@")}/1` };
+    const pending: Promise<unknown>[] = [];
+    const ctx = {
+      waitUntil: (promise: Promise<unknown>) => void pending.push(promise),
+      passThroughOnException: () => undefined,
+    };
+    const worker = withSentry({
+      async fetch(request) {
+        const body = await request.text();
+        await fetch(`${url}/adresse-privee`);
+        throw new Error(`enregistrement impossible : ${body}`);
+      },
+    });
+    const request = new Request("https://seancy.com/api/integrations/radarr", {
+      method: "PUT",
+      headers: { "content-type": "application/json", cookie: "seancy_session=abc123" },
+      body: JSON.stringify({ apiKey: "abc123" }),
+    });
+    const outcome = await failure(worker.fetch(request, env, ctx));
+    await Promise.all(pending);
+    const sent = calls
+      .filter((call) => call.url.pathname.includes("/envelope"))
+      .map((call) => call.raw)
+      .join("\n");
+    check(
+      "Sentry : l'erreur arrive, sans la clé, le corps, le cookie ni l'adresse appelée",
+      {
+        outcome,
+        received: sent.includes("enregistrement impossible"),
+        key: sent.includes("abc123"),
+        address: sent.includes("adresse-privee"),
+      },
+      { outcome: "failed", received: true, key: false, address: false }
+    );
+  }
+);
 
 await withServer(
   ({ url, method, body }) => {
@@ -403,6 +582,138 @@ await withServer(
       `${url}/web/#/details?id=m0&serverId=srv`
     );
   }
+);
+
+// Bibliothèque lue du plus récent au plus ancien : 150 films vus, un par
+// seconde, puis un épisode vu juste après le premier film.
+const played = [
+  { Id: "e1", Type: "Episode", SeriesId: "s1", ParentIndexNumber: 1, IndexNumber: 3, at: 150_500 },
+  ...Array.from({ length: 150 }, (_, i) => ({
+    Id: `m${150 - i}`,
+    Type: "Movie",
+    ProviderIds: { Tmdb: String(150 - i) },
+    at: (150 - i) * 1000,
+  })),
+].map(({ at, ...item }) => ({
+  ...item,
+  UserData: { Played: true, LastPlayedDate: new Date(at).toISOString() },
+}));
+
+await withServer(
+  ({ url }) => {
+    if (url.searchParams.get("ids")) {
+      return {
+        Items: [{ Id: url.searchParams.get("ids"), Type: "Series", ProviderIds: { Tmdb: "50" } }],
+      };
+    }
+    const start = Number(url.searchParams.get("startIndex"));
+    return { Items: played.slice(start, start + Number(url.searchParams.get("limit"))) };
+  },
+  async (url, calls) => {
+    const connection = { ...jellyfin, url };
+    const recent = await listPlayedSince(connection, 148_000);
+    check(
+      "import automatique : seulement ce qui est plus récent, série retrouvée",
+      [recent.titles.map((title) => `${title.mediaType}:${title.tmdbId}`), recent.episodes.length],
+      [["movie:150", "movie:149", "tv:50"], 1]
+    );
+    check("import automatique : une page, puis la série", calls.length, 2);
+    calls.length = 0;
+    const none = await listPlayedSince(connection, 150_500);
+    check(
+      "import automatique : rien de nouveau, une seule requête",
+      [none.titles.length, none.episodes.length, calls.length],
+      [0, 0, 1]
+    );
+    check(
+      "import automatique : plusieurs pages si besoin",
+      (await listPlayedSince(connection, 0)).titles.length,
+      151
+    );
+  }
+);
+
+const seerrRequests: Record<string, unknown>[] = [];
+await withServer(
+  ({ url, method, headers, body }) => {
+    if (headers["x-api-key"] !== "cle") {
+      return { status: 403, error: "accès refusé", __status: 403 };
+    }
+    switch (`${method} ${url.pathname}`) {
+      case "GET /api/v1/auth/me":
+        return { id: 1, displayName: "admin" };
+      case "GET /api/v1/movie/1":
+        return { id: 1, mediaInfo: { status: 5 } };
+      case "GET /api/v1/movie/2":
+        return { id: 2, ...(seerrRequests.length > 0 ? { mediaInfo: { status: 3 } } : {}) };
+      case "GET /api/v1/movie/3":
+        return { id: 3, mediaInfo: { status: 6 } };
+      case "GET /api/v1/tv/50":
+        return { id: 50, mediaInfo: { status: 4 } };
+      case "POST /api/v1/request":
+        if (body.mediaId === 3) {
+          return { message: "bloqué", __status: 403 };
+        }
+        seerrRequests.push(body);
+        return { id: 1, status: 2 };
+      case "GET /api/v1/movie/4":
+        return "x".repeat(4_000_000);
+      default:
+        return { message: "introuvable", __status: 404 };
+    }
+  },
+  async (url) => {
+    const server = { url, apiKey: "cle" };
+    check("Seerr : clé acceptée", await failure(checkSeerr(server)), "aucune erreur");
+    check(
+      "Seerr : clé refusée",
+      [
+        await failure(checkSeerr({ url, apiKey: "non" })),
+        await failure(getSeerrStatus({ url, apiKey: "non" }, "movie", 1)),
+      ],
+      ["unauthorized", "unauthorized"]
+    );
+    check(
+      "Seerr : état d'un titre",
+      [
+        await getSeerrStatus(server, "movie", 1),
+        await getSeerrStatus(server, "movie", 2),
+        await getSeerrStatus(server, "tv", 50),
+      ],
+      ["available", "none", "partial"]
+    );
+    check("Seerr : demande d'un film", await requestOnSeerr(server, "movie", 2), "processing");
+    await requestOnSeerr(server, "tv", 50);
+    check("Seerr : corps des demandes", seerrRequests, [
+      { mediaType: "movie", mediaId: 2 },
+      { mediaType: "tv", mediaId: 50, seasons: "all" },
+    ]);
+    check("Seerr : titre bloqué", await failure(requestOnSeerr(server, "movie", 3)), "refused");
+    check(
+      "Seerr : réponse démesurée abandonnée",
+      await failure(getSeerrStatus(server, "movie", 4)),
+      "unsupported"
+    );
+    check("Seerr : titre inconnu", await failure(getSeerrStatus(server, "movie", 999)), "failed");
+  }
+);
+await withServer(
+  () => ({ __status: 302, __location: "https://ailleurs.exemple.fr/" }),
+  async (url, calls) => {
+    check(
+      "Seerr : redirection jamais suivie",
+      [await failure(checkSeerr({ url, apiKey: "cle" })), calls.length],
+      ["unsupported", 1]
+    );
+  }
+);
+check(
+  "Seerr : serveur éteint, adresse de Seancy refusée",
+  [
+    await failure(checkSeerr({ url: "http://127.0.0.1:1", apiKey: "cle" })),
+    await failure(checkSeerr({ url: "https://admin.seancy.com", apiKey: "cle" })),
+  ],
+  ["offline", "unsupported"]
 );
 
 function arrServer(appName: string, version: string): Handler {
