@@ -9,6 +9,8 @@
 // Le SDK est chargé à la demande (`import()`), une fois le DSN connu : il
 // n'alourdit plus le bundle initial, et n'est jamais téléchargé sans DSN
 // (audit H6).
+import { redactError, redactEvent, redactText } from "./lib/redact.ts";
+
 type SentryModule = typeof import("./sentryClient.ts");
 
 let sentryInitPromise: Promise<void> | null = null;
@@ -69,6 +71,11 @@ export function ensureSentryInit(): Promise<void> {
               !isOwnUrl(breadcrumb.data?.url)
                 ? null
                 : breadcrumb,
+            // Erreurs non interceptées comprises : aucune clé ni jeton ne part.
+            beforeSend(event) {
+              redactEvent(event);
+              return event;
+            },
           });
           sentry = module;
         }
@@ -96,13 +103,17 @@ function withSentry(send: (module: SentryModule) => void): void {
   });
 }
 
-export function logError(message: string, err: unknown): void {
+export function logError(rawMessage: string, rawErr: unknown): void {
+  const message = redactText(rawMessage);
+  const err = redactError(rawErr);
   console.error(message, err);
   const error = err instanceof Error ? err : new Error(`${message}: ${String(err)}`);
   withSentry((module) => module.captureException(error));
 }
 
-export function logWarn(message: string, err?: unknown): void {
+export function logWarn(rawMessage: string, rawErr?: unknown): void {
+  const message = redactText(rawMessage);
+  const err = redactError(rawErr);
   console.warn(message, err);
   const text = err ? `${message} ${String(err)}` : message;
   // Sentry.logger (feature Logs), pas captureMessage (feature Issues) : un

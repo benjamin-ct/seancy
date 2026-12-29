@@ -30,6 +30,7 @@
     "src/core/api/concurrencyLimiter.ts",
     "src/core/integrations/connections.ts",
     "src/core/integrations/serverUrl.ts",
+    "src/core/lib/redact.ts",
     "src/core/validation/mediaType.ts"
   ]
 }

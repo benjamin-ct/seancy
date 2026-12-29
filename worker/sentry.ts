@@ -4,6 +4,7 @@
 // soit posé côté dashboard Cloudflare) — même logique défensive que
 // RECAPTCHA_SITE_KEY/CLOUDFLARE_ANALYTICS_TOKEN.
 import * as Sentry from "@sentry/cloudflare";
+import { redactEvent } from "../src/core/lib/redact.ts";
 import type { Env } from "./types.ts";
 
 // Domaine de prod : les previews PR répondent sur `<slug>.dev.seancy.com`
@@ -50,6 +51,20 @@ function isDeadPreviewD1Error(event: Sentry.ErrorEvent): boolean {
   return DEAD_PREVIEW_D1_ERROR.test(message);
 }
 
+// Sentry note les appels sortants du Worker qui précèdent une erreur. Seuls ceux
+// vers TMDB sont gardés (leur clé est déjà filtrée par le SDK) : ailleurs,
+// l'adresse elle-même est confidentielle (serveur Seerr d'un utilisateur,
+// webhook Discord et son jeton, abonnement push d'un appareil).
+const LOGGED_FETCH_HOSTS = ["api.themoviedb.org", "image.tmdb.org"];
+
+function isLoggedFetch(url: unknown): boolean {
+  try {
+    return LOGGED_FETCH_HOSTS.includes(new URL(String(url)).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function withSentry<Handler extends ExportedHandler<Env>>(handler: Handler): Handler {
   return Sentry.withSentry<Env>(
     (env) => ({
@@ -61,7 +76,13 @@ export function withSentry<Handler extends ExportedHandler<Env>>(handler: Handle
       // plutôt que deux projets séparés — décidé sur le ticket Trello
       // "Avenir du développement").
       initialScope: { tags: { source: "app" } },
+      // Par défaut, le SDK joint à chaque erreur le corps de la requête reçue :
+      // clé d'un serveur relié, code de connexion, e-mail…
+      dataCollection: { httpBodies: [] },
+      beforeBreadcrumb: (breadcrumb) =>
+        breadcrumb.category === "fetch" && !isLoggedFetch(breadcrumb.data?.url) ? null : breadcrumb,
       beforeSend(event) {
+        redactEvent(event);
         const hostname = event.request?.url ? new URL(event.request.url).hostname : null;
         if (hostname) {
           event.environment = getEnvironmentName(hostname);

@@ -3,8 +3,12 @@
 // `Sentry.captureException` no-op tant qu'aucun DSN n'est configuré, donc ce
 // module reste sûr à utiliser inconditionnellement (dev local y compris).
 import * as Sentry from "@sentry/cloudflare";
+import { redactError, redactText } from "../src/core/lib/redact.ts";
 
-export function logError(message: string, err: unknown): void {
+export function logError(rawMessage: string, rawErr: unknown): void {
+  // Clés et jetons masqués avant la console, donc aussi dans les journaux Cloudflare.
+  const message = redactText(rawMessage);
+  const err = redactError(rawErr);
   console.error(message, err);
   if (err instanceof Error) {
     // `message` porte le contexte spécifique à l'appel (ex. posterPath,
