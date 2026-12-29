@@ -7,6 +7,7 @@
 // - un abonné au profil privé reste compté et listé chez la personne qu'il
 //   suit, mais anonymisé (ni nom ni lien) : il n'a rien choisi de rendre
 //   public.
+import { sharedItems, type TitleResolver } from "./title-metadata.ts";
 import { decodeHtmlEntities, toPublicItem } from "./validate.ts";
 import type { EpisodeRef, LibraryItem } from "../src/core/types/library.ts";
 import type {
@@ -212,8 +213,13 @@ export async function searchProfiles(
 // Les FEED_LIMIT plus récentes du fil sont forcément parmi les FEED_LIMIT
 // plus récentes de chaque profil : seules celles-là sont lues, via l'index
 // (user_id, updated_at), au lieu de toute la bibliothèque de chaque profil
-// suivi (audit M6). Aucune entrée ne peut donc manquer au fil.
-export async function getFeed(db: D1Database, userId: number): Promise<FeedEntry[]> {
+// suivi (audit M6). Aucune entrée ne peut donc manquer au fil, sauf un titre
+// non vérifié auprès de TMDB (`resolveTitles`, voir getPublicProfile).
+export async function getFeed(
+  db: D1Database,
+  userId: number,
+  resolveTitles: TitleResolver
+): Promise<FeedEntry[]> {
   const { results } = await db
     .prepare(
       `SELECT users.share_slug, users.display_name, library_items.status,
@@ -239,8 +245,14 @@ export async function getFeed(db: D1Database, userId: number): Promise<FeedEntry
       data: string;
       updated_at: number;
     }>();
-  return results.map((row) => {
-    const item = toPublicItem(JSON.parse(row.data) as LibraryItem);
+  const entries = results.map((row) => ({ row, item: JSON.parse(row.data) as LibraryItem }));
+  const resolutions = await resolveTitles(entries.map(({ item }) => item));
+  return entries.flatMap(({ row, item: storedItem }) => {
+    const [sharedItem] = sharedItems([storedItem], resolutions);
+    if (!sharedItem) {
+      return [];
+    }
+    const item = toPublicItem(sharedItem);
     // Un titre "vu" daté dans le passé (voir LibraryContext, toggleWatched) doit
     // apparaître comme tel dans le fil — pas comme "à l'instant" sous prétexte
     // que c'est maintenant qu'il a été coché (cf. ticket "ne pas spammer mes

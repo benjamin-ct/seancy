@@ -12,6 +12,7 @@ import {
   ListCover,
   ReadOnlyBanner,
 } from "../../shared/components/index.ts";
+import { titleLanguageHeader } from "../../core/api/titles.ts";
 import { getGenres } from "../../core/api/tmdb.ts";
 import { useAuth } from "../../core/context/AuthContext.tsx";
 import { useLibrary } from "../../core/context/LibraryContext.tsx";
@@ -98,7 +99,7 @@ export default function SharedListPage() {
     let cancelled = false;
     setState({ status: "loading" });
     setSortMode("owner");
-    fetch(`/api/public-list/${encodeURIComponent(slug)}`)
+    fetch(`/api/public-list/${encodeURIComponent(slug)}`, { headers: titleLanguageHeader() })
       .then(async (res) => {
         if (res.status === 404) {
           return { status: "not-found" } as const;

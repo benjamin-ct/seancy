@@ -9,6 +9,7 @@
 // même modèle que les autres scripts verify:*.
 
 import {
+  isPromptReadyLabel,
   nextParisMidnight,
   nextUtcMidnight,
   normalizeTitle,
@@ -38,6 +39,17 @@ check(
   normalizeTitle("The Departed!") === normalizeTitle("Départed") &&
     normalizeTitle("Carlito's Way") === normalizeTitle("carlito s way"),
   true
+);
+
+check(
+  "libellé sans titre français (fiche lue en anglais) : gardé si l'original est en alphabet latin",
+  [
+    isPromptReadyLabel({ title: null, originalTitle: "Amélie 2: L'été" }),
+    isPromptReadyLabel({ title: null, originalTitle: "千と千尋の神隠し" }),
+    isPromptReadyLabel({ title: null, originalTitle: null }),
+    isPromptReadyLabel({ title: "Le Voyage de Chihiro", originalTitle: "千と千尋の神隠し" }),
+  ],
+  [true, false, false, true]
 );
 
 check(

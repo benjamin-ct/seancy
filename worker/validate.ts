@@ -25,6 +25,7 @@ const DIRECTOR_NAME_MAX_LENGTH = 150;
 // utilisateur ») : volontairement court (pas un article), largeur choisie
 // pour rester nettement sous la limite "pas du 5000 chars" demandée.
 const MAX_REVIEW_LENGTH = 1000;
+const DATE_PREFIX = /^\d{4}(-\d{2}(-\d{2})?)?/;
 
 const HTML_ENTITY_DECODES: Record<string, string> = {
   "&amp;": "&",
@@ -62,6 +63,9 @@ export interface CleanLibraryItem {
   seasonRatings?: Record<string, number>;
   episodeRatings?: Record<string, number>;
   directors: CleanDirector[];
+  // Posé après coup par canonicalItem (worker/title-metadata.ts), jamais
+  // repris de ce qu'envoie le client (voir sanitizeItem).
+  unverified?: boolean;
 }
 
 export type CleanLibraryList = Record<string, CleanLibraryItem>;
@@ -165,7 +169,11 @@ function sanitizeItem(mediaType: string, tmdbId: unknown, raw: unknown): CleanLi
     typeof r.posterPath === "string" && r.posterPath.startsWith("/")
       ? r.posterPath.slice(0, 200)
       : null;
-  const date = cleanString(r.date, 20) ?? undefined;
+  // Toujours une date TMDB (AAAA-MM-JJ, sortie mondiale ou en salle dans la
+  // région) : plus de texte libre ici. Une date avec heure est ramenée au
+  // jour ; une année ou un mois seul est gardé (les écrans et les stats ne
+  // lisent souvent que l'année).
+  const date = typeof r.date === "string" ? DATE_PREFIX.exec(r.date)?.[0] : undefined;
   const genreIds = Array.isArray(r.genreIds)
     ? r.genreIds
         .map(cleanNumber)

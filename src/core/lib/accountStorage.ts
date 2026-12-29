@@ -19,6 +19,7 @@ const ACCOUNT_DATA_KEYS = [
   "seancy.excludedGenres.v1",
   "seancy.favoriteProviders.v1",
   "seancy.topPicks.v1",
+  "seancy.titles.v1",
 ];
 
 const SYNCED_FOR_KEYS = [
