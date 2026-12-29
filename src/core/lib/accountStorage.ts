@@ -19,6 +19,7 @@ const ACCOUNT_DATA_KEYS = [
   "seancy.excludedGenres.v1",
   "seancy.favoriteProviders.v1",
   "seancy.topPicks.v1",
+  "seancy.titles.v1",
   // Adresses et clés des serveurs personnels (core/integrations/store.ts).
   "seancy.integrations.v1",
   "seancy.integrations.pending.v1",

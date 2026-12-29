@@ -14,6 +14,7 @@ import {
   ListCover,
   ReadOnlyBanner,
 } from "../../shared/components/index.ts";
+import { titleLanguageHeader } from "../../core/api/titles.ts";
 import { getGenres } from "../../core/api/tmdb.ts";
 import { useAuth } from "../../core/context/AuthContext.tsx";
 import { useLocale } from "../../core/context/LocaleContext.tsx";
@@ -195,7 +196,7 @@ export default function PublicProfilePage() {
     setTab("seen");
     setTypeFilter("all");
     setOpenListId(null);
-    fetch(`/api/public-profile/${encodeURIComponent(slug)}`)
+    fetch(`/api/public-profile/${encodeURIComponent(slug)}`, { headers: titleLanguageHeader() })
       .then(async (res) => {
         if (res.status === 404) {
           return { status: "not-found" } as const;
@@ -271,7 +272,7 @@ export default function PublicProfilePage() {
     if (!profile?.isSelf) {
       return;
     }
-    fetch(`/api/public-profile/${encodeURIComponent(slug)}`)
+    fetch(`/api/public-profile/${encodeURIComponent(slug)}`, { headers: titleLanguageHeader() })
       .then((res) => (res.ok ? (res.json() as Promise<PublicProfile>) : null))
       .then((next) => {
         if (next) {

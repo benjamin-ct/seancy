@@ -46,6 +46,16 @@ export interface LibraryItem extends LibraryItemInput {
   /** Séries : notes des épisodes, clés "saison-épisode" comme `watchedEpisodes`. */
   episodeRatings?: Record<string, number>;
   directors?: DirectorRef[];
+  /** Posé par le serveur : titre enregistré sans avoir pu être vérifié auprès
+   * de TMDB, masqué du contenu partagé (voir worker/title-metadata.ts). */
+  unverified?: boolean;
+}
+
+/** Titre et affiche d'une fiche TMDB dans une langue de l'app
+ * (POST /api/library/titles, voir core/context/useLocalizedTitles.ts). */
+export interface LocalizedTitle {
+  title: string;
+  posterPath: string | null;
 }
 
 /** Un épisode de série (clé "saison-épisode" dans `watchedEpisodes`). */

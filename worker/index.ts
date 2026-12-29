@@ -13,6 +13,7 @@ import {
   replaceLibraryForUser,
   applyLibraryChanges,
   getCustomListsForUser,
+  getStoredTitles,
   replaceCustomListsForUser,
   upsertCustomListForUser,
   deleteCustomListForUser,
@@ -162,9 +163,12 @@ import {
   sanitizeReminder,
   isAllowedPushEndpoint,
   isValidPushKeys,
+  type CleanLibraryItem,
 } from "./validate.ts";
 import { verifyRecaptcha } from "./recaptcha.ts";
 import { getTheatricalIndex } from "./tmdb.ts";
+import { canonicalItem, titleKeyOf } from "./title-metadata.ts";
+import { readLocalizedTitles, titleResolverFor } from "./tmdb-titles.ts";
 import {
   PRODUCTION_HOSTNAME,
   REDIRECTED_TO_PRODUCTION_HOSTNAMES,
@@ -352,6 +356,9 @@ const TMDB_RATE_LIMIT_RESPONSE = (): Response => {
 // de gonfler la base indéfiniment.
 const MAX_WATCHLIST_ITEMS = 500;
 const MAX_GENRE_PREFS = 50;
+// Titres demandés par appel à /api/library/titles : même valeur que
+// TITLES_PER_REQUEST dans src/core/api/titles.ts.
+const MAX_TITLE_KEYS = 200;
 
 // Langue des notifications push envoyées par le scheduler pour cet
 // abonnement (voir migration 0005) — par défaut "fr" si absente/invalide.
@@ -1441,7 +1448,13 @@ async function handleGetPublicProfile(request: Request, env: Env, slug: string):
     return RATE_LIMIT_RESPONSE();
   }
   const viewer = await getUserFromRequest(env.DB, request);
-  const profile = await getPublicProfile(env.DB, slug, viewer?.id ?? null);
+  const viewerId = viewer?.id ?? null;
+  const profile = await getPublicProfile(
+    env.DB,
+    slug,
+    viewerId,
+    await titleResolverFor(request, env, viewerId, "read")
+  );
   if (!profile) {
     return json({ error: "Profil introuvable ou privé." }, 404);
   }
@@ -1582,7 +1595,8 @@ async function handleGetFeed(request: Request, env: Env): Promise<Response> {
   if (user instanceof Response) {
     return user;
   }
-  return json({ entries: await getFeed(env.DB, user.id) });
+  const resolveTitles = await titleResolverFor(request, env, user.id, "read");
+  return json({ entries: await getFeed(env.DB, user.id, resolveTitles) });
 }
 
 // Bloc « Vos abonnements » de la fiche détail : qui, parmi les profils
@@ -1906,6 +1920,49 @@ async function handleGetLibrary(request: Request, env: Env): Promise<Response> {
   return json(library);
 }
 
+// Titres et affiches de la bibliothèque et des listes perso dans la langue de
+// l'app (voir src/core/context/useLocalizedTitles.ts) : un item enregistré
+// garde la langue dans laquelle il a été écrit. Aucune donnée du compte dans la
+// réponse, seulement des fiches TMDB.
+async function handleLibraryTitles(request: Request, env: Env): Promise<Response> {
+  const user = await requireUser(request, env);
+  if (user instanceof Response) {
+    return user;
+  }
+  if (!checkRateLimitInMemory(`library-titles:user:${user.id}`, { limit: 60, windowMs: 60_000 })) {
+    return RATE_LIMIT_RESPONSE();
+  }
+  if (writeBodyTooLarge(request)) {
+    return BODY_TOO_LARGE_RESPONSE();
+  }
+  const body = await readJsonObject(request);
+  if (!body) {
+    return json({ error: "JSON invalide." }, 400);
+  }
+  const keys = sanitizeKeyList(body.keys, MAX_TITLE_KEYS);
+  return json({ titles: await readLocalizedTitles(request, env, user.id, keys) });
+}
+
+// Vérification auprès de TMDB des titres envoyés par le client dans une
+// écriture (voir worker/title-metadata.ts) : renvoie, pour un item, celui à
+// enregistrer, ou `null` si TMDB ne connaît pas ce titre et que le compte ne
+// l'avait pas déjà. Les titres du compte ne sont relus que si TMDB n'a pas
+// répondu pour tous.
+async function titleVerifierFor(
+  request: Request,
+  env: Env,
+  userId: number,
+  items: CleanLibraryItem[]
+): Promise<(item: CleanLibraryItem) => CleanLibraryItem | null> {
+  const resolutions = await (await titleResolverFor(request, env, userId, "write"))(items);
+  const allFound = [...resolutions.values()].every(({ status }) => status === "found");
+  const stored = allFound ? null : await getStoredTitles(env.DB, userId);
+  return (item) => {
+    const key = titleKeyOf(item);
+    return canonicalItem(item, resolutions.get(key), stored?.get(key));
+  };
+}
+
 async function handlePutLibrary(request: Request, env: Env): Promise<Response> {
   const user = await requireUser(request, env);
   if (user instanceof Response) {
@@ -1937,7 +1994,12 @@ async function handlePutLibrary(request: Request, env: Env): Promise<Response> {
   // (voir LibraryContext, SYNCED_FOR_KEY) — un vrai remplacement complet y
   // est correct et rare. Chaque toggle/notation/case cochée régulier passe
   // désormais par handleLibrarySync ci-dessous (delta uniquement).
-  await replaceLibraryForUser(env.DB, user.id, sanitizeLibraryPayload(body));
+  await replaceLibraryForUser(
+    env.DB,
+    user.id,
+    sanitizeLibraryPayload(body),
+    await titleResolverFor(request, env, user.id, "write")
+  );
   // Remplacement complet (fusion initiale d'un nouvel appareil) : pas de
   // delta à transmettre, les autres appareils rechargent la bibliothèque.
   publishToUser(request, user.id, { type: "library" });
@@ -1973,7 +2035,24 @@ async function handleLibrarySync(request: Request, env: Env): Promise<Response> 
   } catch {
     return json({ error: "JSON invalide." }, 400);
   }
-  const { upserts, deletes } = sanitizeLibrarySyncPayload(body);
+  const sanitized = sanitizeLibrarySyncPayload(body);
+  const { deletes } = sanitized;
+  let { upserts } = sanitized;
+  // Titre, affiche et genres repris de TMDB, titre inconnu de TMDB écarté
+  // (voir worker/title-metadata.ts) : jamais ce qu'a envoyé le client quand
+  // TMDB peut répondre.
+  if (upserts.length > 0) {
+    const verify = await titleVerifierFor(
+      request,
+      env,
+      user.id,
+      upserts.map(({ item }) => item)
+    );
+    upserts = upserts.flatMap((upsert) => {
+      const item = verify(upsert.item);
+      return item ? [{ ...upsert, item }] : [];
+    });
+  }
   if (upserts.length === 0 && deletes.length === 0) {
     return json({ ok: true });
   }
@@ -2031,7 +2110,21 @@ async function handlePutCustomLists(request: Request, env: Env): Promise<Respons
   } catch {
     return json({ error: "JSON invalide." }, 400);
   }
-  await replaceCustomListsForUser(env.DB, user.id, sanitizeCustomListsPayload(body));
+  const customLists = sanitizeCustomListsPayload(body);
+  // Mêmes vérifications TMDB que handleLibrarySync, en un seul passage pour
+  // toutes les listes (un titre présent dans plusieurs listes ne coûte qu'une
+  // lecture).
+  const lists = Object.values(customLists);
+  const verify = await titleVerifierFor(
+    request,
+    env,
+    user.id,
+    lists.flatMap((list) => list.items)
+  );
+  for (const list of lists) {
+    list.items = list.items.flatMap((item) => verify(item) ?? []);
+  }
+  await replaceCustomListsForUser(env.DB, user.id, customLists);
   publishToUser(request, user.id, { type: "custom-lists" });
   return json({ ok: true });
 }
@@ -2078,6 +2171,11 @@ async function handlePutCustomList(request: Request, env: Env, listId: string): 
   if (!alreadyExists && (await countCustomListsForUser(env.DB, user.id)) >= MAX_CUSTOM_LISTS) {
     return json({ error: "Nombre maximal de listes atteint.", reason: "too-many-lists" }, 400);
   }
+  // Mêmes vérifications TMDB que handleLibrarySync : les titres déjà vérifiés
+  // (cache partagé) ne coûtent rien, une liste jamais vérifiée l'est au fil
+  // des modifications (MAX_FETCHES_PER_REQUEST appels TMDB par envoi).
+  const verify = await titleVerifierFor(request, env, user.id, list.items);
+  list.items = list.items.flatMap((item) => verify(item) ?? []);
   await upsertCustomListForUser(env.DB, user.id, list);
   publishToUser(request, user.id, { type: "custom-lists" });
   return json({ ok: true });
@@ -2167,7 +2265,13 @@ async function handleGetPublicList(request: Request, env: Env, slug: string): Pr
     return json({ error: "Liste introuvable ou plus partagée." }, 404);
   }
   const viewer = await getUserFromRequest(env.DB, request);
-  const list = await getPublicListBySlug(env.DB, slug, viewer?.id ?? null);
+  const viewerId = viewer?.id ?? null;
+  const list = await getPublicListBySlug(
+    env.DB,
+    slug,
+    viewerId,
+    await titleResolverFor(request, env, viewerId, "read")
+  );
   if (!list) {
     return json({ error: "Liste introuvable ou plus partagée." }, 404);
   }
@@ -3633,6 +3737,10 @@ async function routeRequest(
 
   if (url.pathname === "/api/library/sync" && request.method === "POST") {
     return handleLibrarySync(request, env);
+  }
+
+  if (url.pathname === "/api/library/titles" && request.method === "POST") {
+    return handleLibraryTitles(request, env);
   }
 
   if (url.pathname === "/api/custom-lists" && request.method === "GET") {

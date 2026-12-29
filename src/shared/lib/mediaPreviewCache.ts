@@ -1,3 +1,4 @@
+import { currentTmdbLanguage } from "../../core/api/tmdbClient.ts";
 import type { MediaType } from "../../core/types/tmdb.ts";
 
 // Mémoire courte : titre/affiche/date déjà connus depuis une grille ou la
@@ -13,8 +14,10 @@ export interface MediaPreview {
 
 const cache = new Map<string, MediaPreview>();
 
+// Par langue : un aperçu vu avant de changer de langue afficherait l'ancien
+// titre, remplacé sous les yeux de l'utilisateur dès la fiche chargée.
 function key(mediaType: MediaType, id: number | string): string {
-  return `${mediaType}:${id}`;
+  return `${currentTmdbLanguage()}:${mediaType}:${id}`;
 }
 
 export function setMediaPreview(

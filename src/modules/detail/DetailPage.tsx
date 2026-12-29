@@ -988,6 +988,7 @@ export default function DetailPage() {
 
           <WhereToWatch
             providers={providers}
+            networks={details.networks}
             regionName={regionName}
             className={styles.whereToWatch}
           />

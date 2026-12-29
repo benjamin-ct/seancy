@@ -57,6 +57,11 @@
   background: var(--surface-2);
 }
 
+/* Diffuseur d'origine sans logo connu de TMDB : nom seul. */
+.providerTextOnly {
+  padding: 9px 12px;
+}
+
 .providerYours {
   border-color: color-mix(in oklch, var(--ok) 55%, transparent);
 }
@@ -67,6 +72,22 @@
   flex: none;
   border-radius: 8px;
   object-fit: cover;
+}
+
+/* Logo d'une chaîne : contrairement aux icônes carrées des plateformes, c'est
+   un dessin de largeur variable sur fond transparent, souvent noir. Montré en
+   entier, sur un fond blanc dans les deux thèmes pour rester lisible. */
+.networkLogo {
+  box-sizing: border-box;
+  width: auto;
+  min-width: 28px;
+  max-width: 84px;
+  height: 28px;
+  flex: none;
+  padding: 5px 7px;
+  border-radius: 8px;
+  background: #fff;
+  object-fit: contain;
 }
 
 .name {
@@ -93,6 +114,11 @@
 
 .empty {
   color: var(--muted);
+}
+
+/* Suivi du diffuseur d'origine (série sans plateforme connue). */
+.emptyLead {
+  margin-bottom: 18px;
 }
 
 .note {

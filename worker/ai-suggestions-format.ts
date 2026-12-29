@@ -19,6 +19,25 @@ export function normalizeTitle(value: string): string {
     .replace(LEADING_ARTICLE_RE, "");
 }
 
+/** Titre en alphabet latin (chiffres et ponctuation compris). */
+export function isLatinTitle(title: string): boolean {
+  return !/(?=\p{L})\P{Script=Latin}/u.test(title);
+}
+
+/** Libellé citable tel quel dans le prompt, qui prend le titre original s'il
+ * est en alphabet latin, sinon le titre français (promptName dans
+ * ai-suggestions.ts). Une fiche TMDB lue dans une autre langue n'a pas de
+ * titre français : enregistrer un titre japonais seul empêcherait
+ * ai-suggestions.ts d'aller lire la fiche française (fetchMissingLabels). */
+export function isPromptReadyLabel(label: {
+  title: string | null;
+  originalTitle: string | null;
+}): boolean {
+  return (
+    label.title !== null || (label.originalTitle !== null && isLatinTitle(label.originalTitle))
+  );
+}
+
 /** Une ligne « 1. Titre (2019) » par suggestion ; tolère puces, gras
  * markdown et années de série en plage (« (2008-2013) »). Les lignes sans
  * année (phrase d'introduction, commentaire) sont ignorées. */
