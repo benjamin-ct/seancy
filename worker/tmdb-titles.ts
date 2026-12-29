@@ -6,6 +6,7 @@
 import type { Env } from "./types.ts";
 import type { MediaTypeStr } from "./validate.ts";
 import type { LocalizedTitle } from "../src/core/types/library.ts";
+import { isPromptReadyLabel } from "./ai-suggestions-format.ts";
 import { getLocaleForUser } from "./db.ts";
 import { logError } from "./logger.ts";
 import { getClientIp } from "./rate-limit.ts";
@@ -129,7 +130,10 @@ function d1TitleSource(
         const data = await tmdbFetch<TmdbLabelDetails>(env, `/${key.mediaType}/${key.id}`, {
           language,
         });
-        labels.push(labelFromDetails(key, data, language));
+        const label = labelFromDetails(key, data, language);
+        if (isPromptReadyLabel(label)) {
+          labels.push(label);
+        }
         return { status: "found", meta: metadataFromTmdbDetails(key.mediaType, data) };
       } catch (err) {
         // 404 : identifiant que TMDB ne connaît pas. Tout le reste (429 après

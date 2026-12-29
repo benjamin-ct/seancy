@@ -29,6 +29,7 @@ import {
   rankRecommendations,
 } from "./recommendations.ts";
 import {
+  isLatinTitle,
   nextParisMidnight,
   nextUtcMidnight,
   normalizeTitle,
@@ -402,7 +403,7 @@ function isAnime(genreIds: number[], label: TitleLabel | undefined): boolean {
 // avec ses connaissances), sinon le titre français.
 function promptName(fallbackTitle: string | null, label: TitleLabel | undefined): string | null {
   const original = label?.originalTitle;
-  if (original && !/(?=\p{L})\P{Script=Latin}/u.test(original)) {
+  if (original && isLatinTitle(original)) {
     return original;
   }
   return fallbackTitle || label?.title || original || null;
