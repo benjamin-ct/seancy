@@ -34,6 +34,17 @@ import {
   normalizeTitle,
   parseSuggestions,
 } from "./ai-suggestions-format.ts";
+import {
+  getLabels,
+  labelFromDetails,
+  listedFromRow,
+  upsertLabelStatement,
+  yearOf,
+  type LabelRow,
+  type ListedTitle,
+  type TitleLabel,
+  type TmdbLabelDetails,
+} from "./title-labels.ts";
 import { tmdbFetch } from "./tmdb.ts";
 import { logError } from "./logger.ts";
 import { isProductionHostname } from "./sentry.ts";
@@ -87,8 +98,6 @@ const LABEL_FETCH_BUDGET = 15;
 // requêtes en trop finissaient en « Network connection lost ». Une
 // résolution = 2 recherches (film + série), d'où 3 titres à la fois.
 const MAX_CONCURRENT_FETCHES = 6;
-// Limite de paramètres liés d'une requête D1 (même valeur que db.ts).
-const MAX_BOUND_IDS = 90;
 
 // Libellés envoyés au modèle (sans accents, comme pendant les benchmarks).
 // Les genres séries composites de TMDB sont ramenés à leur équivalent film.
@@ -135,18 +144,6 @@ export type TonightSuggestionsResult =
 
 type BatchStatus = "pending" | "ready" | "fallback";
 
-interface TitleLabel {
-  title: string | null;
-  originalTitle: string | null;
-  originalLanguage: string | null;
-  releaseYear: number | null;
-}
-
-export interface ListedTitle extends TitleLabel {
-  mediaType: MediaType;
-  tmdbId: number;
-}
-
 interface ResolvedTitle extends TitleLabel {
   mediaType: MediaType;
   tmdbId: number;
@@ -179,11 +176,6 @@ function skipExpiry(now: number): number {
   const date = new Date(now);
   date.setUTCMonth(date.getUTCMonth() + SKIP_TTL_MONTHS);
   return date.getTime();
-}
-
-function yearOf(dateStr: string | null | undefined): number | null {
-  const year = dateStr ? Number(dateStr.slice(0, 4)) : NaN;
-  return Number.isFinite(year) && year > 1800 ? year : null;
 }
 
 // Erreur 3036 (quota gratuit journalier épuisé, HTTP 429) : partagée par tout
@@ -303,26 +295,6 @@ interface UserSignals {
   previous: ListedTitle[];
 }
 
-interface LabelRow {
-  media_type: MediaType;
-  tmdb_id: number;
-  title: string | null;
-  original_title: string | null;
-  original_language: string | null;
-  release_year: number | null;
-}
-
-function listedFromRow(row: LabelRow): ListedTitle {
-  return {
-    mediaType: row.media_type,
-    tmdbId: row.tmdb_id,
-    title: row.title,
-    originalTitle: row.original_title,
-    originalLanguage: row.original_language,
-    releaseYear: row.release_year,
-  };
-}
-
 async function loadSignals(
   env: Env,
   userId: number,
@@ -364,71 +336,6 @@ async function loadSignals(
 
 // Titres originaux --------------------------------------------------------
 
-async function getLabels(
-  env: Env,
-  keys: Array<{ mediaType: MediaType; tmdbId: number }>
-): Promise<Map<string, TitleLabel>> {
-  const labels = new Map<string, TitleLabel>();
-  const ids = [...new Set(keys.map((key) => key.tmdbId))];
-  if (ids.length === 0) {
-    return labels;
-  }
-  const statements: D1PreparedStatement[] = [];
-  for (let i = 0; i < ids.length; i += MAX_BOUND_IDS) {
-    const chunk = ids.slice(i, i + MAX_BOUND_IDS);
-    statements.push(
-      env.DB.prepare(
-        `SELECT media_type, tmdb_id, title, original_title, original_language, release_year
-           FROM tmdb_title_labels WHERE tmdb_id IN (${chunk.map(() => "?").join(", ")})`
-      ).bind(...chunk)
-    );
-  }
-  for (const { results } of await env.DB.batch<LabelRow>(statements)) {
-    for (const row of results) {
-      labels.set(keyOf(row.media_type, row.tmdb_id), listedFromRow(row));
-    }
-  }
-  return labels;
-}
-
-// Aussi rempli à l'écriture de la bibliothèque (worker/tmdb-titles.ts) : les
-// titres cités dans le prompt y ont alors déjà leur libellé TMDB.
-export function upsertLabelStatement(
-  env: Env,
-  title: ListedTitle,
-  now: number
-): D1PreparedStatement {
-  return env.DB.prepare(
-    `INSERT INTO tmdb_title_labels
-         (media_type, tmdb_id, title, original_title, original_language, release_year, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (media_type, tmdb_id) DO UPDATE SET
-         title = COALESCE(excluded.title, title),
-         original_title = COALESCE(excluded.original_title, original_title),
-         original_language = COALESCE(excluded.original_language, original_language),
-         release_year = COALESCE(excluded.release_year, release_year),
-         updated_at = excluded.updated_at`
-  ).bind(
-    title.mediaType,
-    title.tmdbId,
-    title.title,
-    title.originalTitle,
-    title.originalLanguage,
-    title.releaseYear,
-    now
-  );
-}
-
-interface TmdbTitleDetails {
-  title?: string;
-  name?: string;
-  original_title?: string;
-  original_name?: string;
-  original_language?: string;
-  release_date?: string;
-  first_air_date?: string;
-}
-
 // Complète `tmdb_title_labels` pour les titres cités dans le prompt dont on
 // ne connaît pas encore le titre original, dans la limite de
 // LABEL_FETCH_BUDGET fiches TMDB (ordre de `keys` = priorité).
@@ -452,15 +359,8 @@ async function fetchMissingLabels(
     MAX_CONCURRENT_FETCHES,
     async (key) => {
       try {
-        const data = await tmdbFetch<TmdbTitleDetails>(env, `/${key.mediaType}/${key.tmdbId}`);
-        return {
-          mediaType: key.mediaType,
-          tmdbId: key.tmdbId,
-          title: data.title || data.name || null,
-          originalTitle: data.original_title || data.original_name || null,
-          originalLanguage: data.original_language || null,
-          releaseYear: yearOf(data.release_date || data.first_air_date),
-        } satisfies ListedTitle;
+        const data = await tmdbFetch<TmdbLabelDetails>(env, `/${key.mediaType}/${key.tmdbId}`);
+        return labelFromDetails({ mediaType: key.mediaType, id: key.tmdbId }, data);
       } catch {
         return null;
       }
@@ -524,8 +424,8 @@ function promptTitle(
 // TMDB (tmdb_title_labels), jamais le titre stocké avec l'item, qui a pu être
 // écrit par le client (ticket « Réhydrater la bibliothèque depuis TMDB ») —
 // un item sans libellé n'est pas cité. Les libellés manquants sont complétés
-// avant le prompt (fetchMissingLabels) et à l'écriture de la bibliothèque
-// (worker/tmdb-titles.ts).
+// avant le prompt (fetchMissingLabels) et à chaque fiche TMDB lue pour la
+// bibliothèque (worker/tmdb-titles.ts).
 function libraryPromptTitle(item: LibraryItem, labels: Map<string, TitleLabel>): string | null {
   const label = labels.get(keyOf(item.mediaType, item.id));
   return label ? promptTitle(label.title, yearOf(item.date) ?? label.releaseYear, label) : null;

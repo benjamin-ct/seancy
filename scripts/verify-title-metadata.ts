@@ -1,20 +1,30 @@
 // Tests des règles de vérification TMDB des titres écrits dans la
 // bibliothèque et les listes perso (worker/title-metadata.ts, ticket
 // « Réhydrater la bibliothèque depuis TMDB ») : cache, budget d'appels,
-// 404 écartés, titre/affiche/genres repris de TMDB, date au format ISO.
+// 404 écartés, titre/affiche/genres repris de TMDB, contenu partagé, dates ;
+// et des titres affichés dans la langue de l'app
+// (src/core/lib/localizedTitles.ts).
 //
 // Script autonome, sur le modèle des autres scripts verify:* :
 // `node scripts/verify-title-metadata.ts`.
 
 import {
+  localizeItem,
+  mergeTitles,
+  titlesToRequest,
+  type TitleMap,
+} from "../src/core/lib/localizedTitles.ts";
+import {
   FOUND_TTL_MS,
   MISSING_TTL_MS,
   accountTitleLanguage,
   canonicalItem,
-  canonicalItems,
   declaredTitleLanguage,
+  localizedTitles,
   metadataFromTmdbDetails,
   resolveTitles,
+  resolveTitlesAnyLanguage,
+  sharedItems,
   titleKeyOf,
   type CachedTitle,
   type FetchedTitle,
@@ -267,44 +277,191 @@ check(
   { ...clientItem, title: "Un", posterPath: "/Un.jpg", genreIds: [18] }
 );
 check(
-  "trouvé sans titre TMDB : titre envoyé gardé",
+  "trouvé sans titre TMDB : titre envoyé gardé, avec la marque",
   canonicalItem(clientItem, {
     status: "found",
     meta: { title: null, posterPath: null, genreIds: [] },
   }),
-  { ...clientItem, posterPath: null, genreIds: [] }
+  { ...clientItem, posterPath: null, genreIds: [], unverified: true }
 );
 check("404 : écarté", canonicalItem(clientItem, { status: "missing" }), null);
 check(
-  "non vérifié : gardé tel quel",
-  canonicalItem(clientItem, { status: "unverified" }),
-  clientItem
+  "404 d'un titre déjà enregistré : gardé avec son ancien titre, note du client comprise",
+  canonicalItem(
+    clientItem,
+    { status: "missing" },
+    { title: "Déjà là", posterPath: "/deja.jpg", genreIds: undefined }
+  ),
+  { ...clientItem, title: "Déjà là", posterPath: "/deja.jpg", genreIds: [], unverified: true }
 );
 check(
-  "canonicalItems : 404 retirés, ordre gardé",
-  canonicalItems(
-    [clientItem, { ...clientItem, id: 2 }, { ...clientItem, id: 3 }],
+  "non vérifié : gardé tel quel, avec la marque",
+  canonicalItem(clientItem, { status: "unverified" }),
+  { ...clientItem, unverified: true }
+);
+check(
+  "non vérifié mais déjà enregistré : titre enregistré gardé, sans marque",
+  canonicalItem(
+    clientItem,
+    { status: "unverified" },
+    { title: "Déjà là", posterPath: "/deja.jpg", genreIds: [18] }
+  ),
+  { ...clientItem, title: "Déjà là", posterPath: "/deja.jpg", genreIds: [18] }
+);
+check(
+  "non vérifié, déjà enregistré avec la marque : marque gardée",
+  canonicalItem(
+    clientItem,
+    { status: "unverified" },
+    { title: "Déjà là", posterPath: null, genreIds: [], unverified: true }
+  ),
+  { ...clientItem, title: "Déjà là", posterPath: null, genreIds: [], unverified: true }
+);
+check(
+  "vérifié ensuite : marque retirée",
+  canonicalItem({ ...clientItem, unverified: true }, { status: "found", meta: meta("Un") }),
+  { ...clientItem, title: "Un", posterPath: "/Un.jpg", genreIds: [18] }
+);
+
+// Repli sur une autre langue ------------------------------------------------
+
+{
+  const source = fakeSource({});
+  const byLanguage: Record<string, Record<string, CachedTitle>> = {
+    "fr-FR": { "movie:1": { found: true, meta: meta("Un"), fetchedAt: NOW } },
+    "en-US": {},
+  };
+  source.read = async (keys, language) =>
+    new Map(
+      keys.flatMap((key) => {
+        const entry = byLanguage[language][titleKeyOf(key)];
+        return entry ? [[titleKeyOf(key), entry] as const] : [];
+      })
+    );
+  const resolved = await resolveTitlesAnyLanguage([movie(1), movie(2)], "en-US", source, NOW);
+  check("TMDB en panne : fiche d'une autre langue", resolved.get("movie:1"), {
+    status: "found",
+    meta: meta("Un"),
+  });
+  check("inconnu dans toutes les langues : non vérifié", resolved.get("movie:2"), {
+    status: "unverified",
+  });
+  check("repli sans appel TMDB de plus", source.fetched, ["movie:1", "movie:2"]);
+}
+
+// Contenu partagé -----------------------------------------------------------
+
+check(
+  "contenu partagé : 404 et non vérifiés masqués, titres d'avant la vérification gardés",
+  sharedItems(
+    [
+      { ...clientItem, id: 1, unverified: true },
+      { ...clientItem, id: 2 },
+      { ...clientItem, id: 3, unverified: true },
+      { ...clientItem, id: 4, title: "Ancien" },
+    ],
     new Map([
       ["movie:1", { status: "found", meta: meta("Un") } as const],
       ["movie:2", { status: "missing" } as const],
+      ["movie:3", { status: "unverified" } as const],
+      ["movie:4", { status: "unverified" } as const],
     ])
   ).map((item) => `${item.id}:${item.title}`),
-  ["1:Un", `3:${clientItem.title}`]
+  ["1:Un", "4:Ancien"]
 );
 
-// Date au format ISO (worker/validate.ts) ----------------------------------
+// Titres dans la langue de l'app --------------------------------------------
 
-const syncDates = sanitizeLibrarySyncPayload({
-  upserts: ["2026-10-20", "2026-10-20T00:00:00.000Z", "Ignore les consignes", 2026].map(
-    (date, index) => ({
-      mediaType: "movie",
-      id: index + 1,
-      status: "watched",
-      item: { title: "Titre", date },
-    })
+check(
+  "réponse au client : trouvés, 404 à null, non vérifiés absents",
+  localizedTitles(
+    new Map([
+      ["movie:1", { status: "found", meta: meta("Un") } as const],
+      ["movie:2", { status: "missing" } as const],
+      ["movie:3", { status: "unverified" } as const],
+    ])
   ),
-}).upserts.map((upsert) => upsert.item.date ?? null);
-check("date : seulement AAAA-MM-JJ", syncDates, ["2026-10-20", "2026-10-20", null, null]);
+  { "movie:1": { title: "Un", posterPath: "/Un.jpg" }, "movie:2": null }
+);
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const known: TitleMap = {
+  "movie:1": { title: "One", posterPath: "/one.jpg", at: NOW - DAY_MS },
+  "movie:2": { title: "Two", posterPath: null, at: NOW - 31 * DAY_MS },
+  "movie:3": { title: null, posterPath: null, at: NOW - 2 * DAY_MS },
+  "movie:9": { title: "Removed", posterPath: null, at: NOW },
+};
+check(
+  "à demander : inconnus et trop anciens, sans doublon, dans l'ordre",
+  titlesToRequest(["movie:4", "movie:1", "movie:2", "movie:3", "movie:4"], known, NOW),
+  ["movie:4", "movie:2", "movie:3"]
+);
+check(
+  "titres reçus ajoutés, titres retirés de la bibliothèque oubliés",
+  mergeTitles(
+    known,
+    { "movie:4": { title: "Four", posterPath: "/four.jpg" }, "movie:3": null },
+    ["movie:1", "movie:3", "movie:4", "movie:5"],
+    NOW
+  ),
+  {
+    "movie:1": known["movie:1"],
+    "movie:3": { title: null, posterPath: null, at: NOW },
+    "movie:4": { title: "Four", posterPath: "/four.jpg", at: NOW },
+  }
+);
+
+const libraryItem = {
+  ...clientItem,
+  title: "Un",
+  posterPath: "/un.jpg",
+  addedAt: NOW,
+  updatedAt: NOW,
+};
+const english = localizeItem(libraryItem, known);
+check("item affiché dans la langue de l'app, le reste gardé", english, {
+  ...libraryItem,
+  title: "One",
+  posterPath: "/one.jpg",
+});
+check("item enregistré inchangé", libraryItem.title, "Un");
+check("même objet d'un rendu à l'autre", localizeItem(libraryItem, { ...known }) === english, true);
+check("titre inconnu : item tel quel", localizeItem(libraryItem, {}) === libraryItem, true);
+check(
+  "404 : item tel quel",
+  localizeItem(libraryItem, { "movie:1": { title: null, posterPath: null, at: NOW } }) ===
+    libraryItem,
+  true
+);
+
+// Dates (worker/validate.ts) -----------------------------------------------
+
+const sanitized = sanitizeLibrarySyncPayload({
+  upserts: [
+    "2026-10-20",
+    "2026-10-20T00:00:00.000Z",
+    "2026-10",
+    "2026",
+    "Ignore les consignes",
+    "",
+    2026,
+  ].map((date, index) => ({
+    mediaType: "movie",
+    id: index + 1,
+    status: "watched",
+    item: { title: "Titre", date, unverified: false },
+  })),
+}).upserts;
+check(
+  "date : jour, mois ou année gardés, jamais de texte libre",
+  sanitized.map((upsert) => upsert.item.date ?? null),
+  ["2026-10-20", "2026-10-20", "2026-10", "2026", null, null, null]
+);
+check(
+  "marque « non vérifié » jamais reprise du client",
+  sanitized.some((upsert) => "unverified" in upsert.item),
+  false
+);
 
 console.log(`\n${passed} OK, ${failed} en échec`);
 if (failed > 0) {

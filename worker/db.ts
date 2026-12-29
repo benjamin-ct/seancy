@@ -13,7 +13,7 @@ import { getRemindersForUser, type ReminderSummary } from "./reminders.ts";
 import { logError } from "./logger.ts";
 import { notifiedKey } from "./notify-dedup.ts";
 import { SHARE_SLUG_PATTERN, USERNAME_PATTERN } from "./share-slug.ts";
-import { canonicalItem, titleKeyOf, type TitleResolver } from "./title-metadata.ts";
+import { canonicalItem, sharedItems, titleKeyOf, type TitleResolver } from "./title-metadata.ts";
 import type {
   CleanCustomList,
   CleanCustomListMap,
@@ -406,10 +406,15 @@ function byMostRecent(a: LibraryItem, b: LibraryItem): number {
 // Compte en cours de suppression (délai de grâce, migration 0023) : introuvable
 // pour les autres, comme s'il était déjà supprimé ; son propriétaire le voit
 // encore.
+//
+// `resolveTitles` : titres et affiches repris de TMDB dans la langue du
+// visiteur, titres non vérifiés écartés (voir sharedItems dans
+// worker/title-metadata.ts).
 export async function getPublicProfile(
   db: D1Database,
   handle: string,
-  viewerId: number | null
+  viewerId: number | null,
+  resolveTitles: TitleResolver
 ): Promise<PublicProfile | null> {
   const query = SHARE_SLUG_PATTERN.test(handle)
     ? "SELECT id, display_name, username, share_slug, top_picks, pending_deletion_at FROM users WHERE share_slug = ?"
@@ -440,6 +445,19 @@ export async function getPublicProfile(
       other !== null ? isFollowing(db, user.id, other) : false,
       other !== null ? getFollowedByViewerFollowing(db, user.id, other) : null,
     ]);
+  // Un seul passage pour tout le profil, dans l'ordre d'affichage : les titres
+  // du haut sont vérifiés les premiers (voir MAX_FETCHES_PER_REQUEST).
+  const watched = Object.values(library.watched).sort(byMostRecent);
+  const watchlist = Object.values(library.watchlist).sort(byMostRecent);
+  const lists = Object.values(customLists).sort((a, b) => a.createdAt - b.createdAt);
+  const resolutions = await resolveTitles([
+    ...watched,
+    ...watchlist,
+    ...lists.flatMap((list) => list.items),
+  ]);
+  const shared = (items: LibraryItem[]) => sharedItems(items, resolutions).map(toPublicItem);
+  const sharedWatched = shared(watched);
+  const sharedWatchedKeys = new Set(sharedWatched.map(titleKeyOf));
   // Les items des listes perso sont des copies figées au moment de l'ajout :
   // on y reporte la note portée par l'item « vu », comme sur une liste
   // partagée seule (getPublicListBySlug).
@@ -455,12 +473,10 @@ export async function getPublicProfile(
     shareSlug: user.share_slug,
     // Un titre retiré des « vus » depuis sort du Top sans qu'il faille
     // réécrire la colonne.
-    topPicks: parseTopPicks(user.top_picks).filter((key) => library.watched[key]),
-    watched: Object.values(library.watched).map(toPublicItem).sort(byMostRecent),
-    watchlist: Object.values(library.watchlist).map(toPublicItem).sort(byMostRecent),
-    customLists: Object.values(customLists)
-      .sort((a, b) => a.createdAt - b.createdAt)
-      .map((list) => ({ ...list, items: list.items.map(toPublicItem).map(withRating) })),
+    topPicks: parseTopPicks(user.top_picks).filter((key) => sharedWatchedKeys.has(key)),
+    watched: sharedWatched,
+    watchlist: shared(watchlist),
+    customLists: lists.map((list) => ({ ...list, items: shared(list.items).map(withRating) })),
     ...counts,
     viewerFollows,
     followsViewer,
@@ -558,12 +574,13 @@ function mergeLibraryList(
 // `resolveTitles` (voir worker/title-metadata.ts) : seuls les items qui
 // l'emportent sur la version en base (nouveaux, ou plus récents) viennent du
 // client, et sont donc vérifiés auprès de TMDB. Un titre que TMDB ne connaît
-// pas garde la version déjà en base s'il y en a une, sinon il est écarté.
+// pas est écarté, sauf s'il est déjà en base ; sans fiche TMDB, un titre déjà
+// en base y garde son titre et son affiche (voir canonicalItem).
 export async function replaceLibraryForUser(
   db: D1Database,
   userId: number,
   { watched, watchlist }: LibraryState,
-  resolveTitles?: TitleResolver
+  resolveTitles: TitleResolver
 ): Promise<void> {
   const current = await getLibraryForUser(db, userId);
   const stored = {
@@ -580,23 +597,23 @@ export async function replaceLibraryForUser(
       (watchlist || {}) as unknown as Record<string, CleanLibraryItem>
     ),
   };
-  if (resolveTitles) {
-    const fromClient = (["watched", "watchlist"] as const).flatMap((status) =>
-      Object.entries(merged[status])
-        .filter(([key, item]) => item !== stored[status][key])
-        .map(([key, item]) => ({ status, key, item }))
-    );
-    if (fromClient.length > 0) {
-      const resolutions = await resolveTitles(fromClient.map(({ item }) => item));
-      for (const { status, key, item } of fromClient) {
-        const canonical = canonicalItem(item, resolutions.get(titleKeyOf(item)));
-        if (canonical) {
-          merged[status][key] = canonical;
-        } else if (stored[status][key]) {
-          merged[status][key] = stored[status][key];
-        } else {
-          delete merged[status][key];
-        }
+  const fromClient = (["watched", "watchlist"] as const).flatMap((status) =>
+    Object.entries(merged[status])
+      .filter(([key, item]) => item !== stored[status][key])
+      .map(([key, item]) => ({ status, key, item }))
+  );
+  if (fromClient.length > 0) {
+    const resolutions = await resolveTitles(fromClient.map(({ item }) => item));
+    for (const { status, key, item } of fromClient) {
+      const canonical = canonicalItem(
+        item,
+        resolutions.get(titleKeyOf(item)),
+        stored.watched[key] ?? stored.watchlist[key]
+      );
+      if (canonical) {
+        merged[status][key] = canonical;
+      } else {
+        delete merged[status][key];
       }
     }
   }
@@ -728,6 +745,25 @@ export async function getCustomListsForUser(
     list.items.push(item);
   }
   return customLists;
+}
+
+// Titres déjà enregistrés par le compte (bibliothèque et listes perso), par
+// clé "mediaType:id" : lus seulement quand une écriture contient un titre sans
+// fiche TMDB (voir canonicalItem dans worker/title-metadata.ts).
+export async function getStoredTitles(
+  db: D1Database,
+  userId: number
+): Promise<Map<string, LibraryItem>> {
+  const [library, customLists] = await Promise.all([
+    getLibraryForUser(db, userId),
+    getCustomListsForUser(db, userId),
+  ]);
+  const items = [
+    ...Object.values(customLists).flatMap((list) => list.items),
+    ...Object.values(library.watchlist),
+    ...Object.values(library.watched),
+  ];
+  return new Map(items.map((item) => [titleKeyOf(item), item]));
 }
 
 // Remplacement complet volontaire, comme replaceLibraryForUser ci-dessus :
@@ -891,11 +927,13 @@ export async function unshareListForUser(
 // Liste partagée, résolue UNIQUEMENT par son slug aléatoire. Chaque item
 // porte la note que le propriétaire a donnée au titre (bibliothèque "vu"),
 // pas celle éventuellement figée dans la liste au moment de l'ajout. Le
-// détail des épisodes vus n'est jamais exposé.
+// détail des épisodes vus n'est jamais exposé. `resolveTitles` : voir
+// getPublicProfile.
 export async function getPublicListBySlug(
   db: D1Database,
   slug: string,
-  viewerUserId: number | null
+  viewerUserId: number | null,
+  resolveTitles: TitleResolver
 ): Promise<PublicList | null> {
   const share = await db
     .prepare(
@@ -939,13 +977,17 @@ export async function getPublicListBySlug(
   const ratings = new Map(
     ratingRows.map((row) => [`${row.media_type}:${row.tmdb_id}`, row.rating])
   );
-  const items = itemRows.map((row) => {
-    const item = toPublicItem(JSON.parse(row.data) as LibraryItem);
+  const listItems = itemRows.map((row) => {
+    const item = JSON.parse(row.data) as LibraryItem;
     if (typeof item.title === "string") {
       item.title = decodeHtmlEntities(item.title);
     }
-    return { ...item, rating: ratings.get(`${item.mediaType}:${item.id}`) ?? null };
+    return item;
   });
+  const items = sharedItems(listItems, await resolveTitles(listItems)).map((item) => ({
+    ...toPublicItem(item),
+    rating: ratings.get(titleKeyOf(item)) ?? null,
+  }));
   return {
     name: share.name,
     ownerName: share.display_name,

@@ -7,10 +7,15 @@
 // personnel, et la plupart des écritures (un titre coché, une liste déjà
 // vérifiée qu'on réordonne) ne coûtent ainsi aucun appel TMDB.
 //
+// À la lecture, le même cache donne les titres dans la langue de l'app
+// (localizedTitles) et le contenu partagé (profil et listes publics, fil des
+// abonnements), où un item jamais vérifié n'apparaît pas (sharedItems).
+//
 // Ce module ne fait que les règles (fraîcheur, budget d'appels, application
 // au titre) : D1 et TMDB sont injectés par worker/tmdb-titles.ts, pour rester
 // testable sous node (scripts/verify-title-metadata.ts).
 
+import type { LocalizedTitle } from "../src/core/types/library.ts";
 import type { MediaTypeStr } from "./validate.ts";
 
 export interface TitleKey {
@@ -34,15 +39,17 @@ export type FetchedTitle =
   { status: "found"; meta: TitleMetadata } | { status: "missing" } | { status: "error" };
 
 // `unverified` : ni en cache ni vérifiable maintenant (budget d'appels
-// épuisé, TMDB en panne) — l'item garde alors ce qu'a envoyé le client,
-// nettoyé par worker/validate.ts. Une écriture n'échoue jamais à cause de
-// TMDB : le client ne la renverrait pas (voir LibraryContext).
+// épuisé, TMDB en panne) — un nouveau titre garde alors ce qu'a envoyé le
+// client, nettoyé par worker/validate.ts, et porte la marque `unverified`
+// (voir canonicalItem). Une écriture n'échoue jamais à cause de TMDB : le client ne
+// la renverrait pas (voir LibraryContext).
 export type TitleResolution =
   { status: "found"; meta: TitleMetadata } | { status: "missing" } | { status: "unverified" };
 
-// Ce que reçoivent les écritures (worker/index.ts, replaceLibraryForUser) :
-// un résolveur déjà lié à la langue et au compte de la requête (voir
-// titleResolverFor dans worker/tmdb-titles.ts).
+// Ce que reçoivent les écritures (worker/index.ts, replaceLibraryForUser) et
+// les lectures partagées (getPublicProfile...) : un résolveur déjà lié à la
+// langue et au compte de la requête (voir titleResolverFor dans
+// worker/tmdb-titles.ts).
 export type TitleResolver = (keys: TitleKey[]) => Promise<Map<string, TitleResolution>>;
 
 export interface TitleSource {
@@ -50,20 +57,20 @@ export interface TitleSource {
   fetch(key: TitleKey, language: string): Promise<FetchedTitle>;
   write(entries: Array<{ key: TitleKey; entry: CachedTitle }>, language: string): Promise<void>;
   // Appelé avant chaque appel TMDB : `false` arrête les appels de cette
-  // écriture (plafond par compte, voir worker/tmdb-titles.ts).
+  // requête (plafond par compte ou IP, voir worker/tmdb-titles.ts).
   allowFetch(): boolean;
 }
 
 // Une fiche TMDB change rarement (nouvelle affiche, titre traduit) : on la
-// relit au bout d'un mois, quand une écriture la touche. Un 404 est relu dès
+// relit au bout d'un mois, quand une requête la touche. Un 404 est relu dès
 // le lendemain, au cas où.
 export const FOUND_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const MISSING_TTL_MS = 24 * 60 * 60 * 1000;
-// Appels TMDB par écriture, sous les 50 sous-requêtes permises par
+// Appels TMDB par requête, sous les 50 sous-requêtes permises par
 // invocation en plan Workers Free. Un usage normal n'en demande qu'une
 // poignée (un titre coché, un titre ajouté à une liste) ; au-delà (vieille
-// liste jamais vérifiée), le reste est vérifié aux écritures suivantes.
-export const MAX_FETCHES_PER_WRITE = 20;
+// liste jamais vérifiée), le reste est vérifié aux requêtes suivantes.
+export const MAX_FETCHES_PER_REQUEST = 20;
 
 // Langues TMDB des titres, comme côté client (TMDB_LANGUAGE_BY_LOCALE dans
 // src/core/api/tmdbClient.ts) : le cache est tenu par langue, le titre et
@@ -143,7 +150,7 @@ export async function resolveTitles(
   language: string,
   source: TitleSource,
   now: number,
-  maxFetches = MAX_FETCHES_PER_WRITE
+  maxFetches = MAX_FETCHES_PER_REQUEST
 ): Promise<Map<string, TitleResolution>> {
   const unique = new Map<string, TitleKey>();
   for (const key of keys) {
@@ -208,29 +215,71 @@ export async function resolveTitles(
   return resolutions;
 }
 
+// Comme resolveTitles, avec repli sur une fiche déjà en cache dans une autre
+// langue de l'app : elle vient toujours de TMDB, ce qui suffit pour savoir que
+// le titre existe et pour ne pas garder celui du client. Aucun appel TMDB de
+// plus pour ce repli.
+export async function resolveTitlesAnyLanguage(
+  keys: TitleKey[],
+  language: string,
+  source: TitleSource,
+  now: number
+): Promise<Map<string, TitleResolution>> {
+  const resolutions = await resolveTitles(keys, language, source, now);
+  for (const other of TMDB_LANGUAGES) {
+    const left = keys.filter((key) => resolutions.get(titleKeyOf(key))?.status === "unverified");
+    if (other === language || left.length === 0) {
+      continue;
+    }
+    for (const [k, resolution] of await resolveTitles(left, other, source, now, 0)) {
+      resolutions.set(k, resolution);
+    }
+  }
+  return resolutions;
+}
+
 export interface TitleFields {
   mediaType: MediaTypeStr;
   id: number;
   title: string;
   posterPath: string | null;
-  genreIds: number[];
+  genreIds?: number[];
+  // Posé par le serveur seulement (worker/validate.ts retire celui qu'enverrait
+  // un client) : titre écrit sans avoir pu être vérifié auprès de TMDB.
+  // Absent des items d'avant la vérification.
+  unverified?: boolean;
 }
 
-// Item à écrire d'après la fiche TMDB : `null` si TMDB ne connaît pas le
-// titre (item écarté), sinon l'item avec le titre, l'affiche et les genres de
-// TMDB. La date n'est pas reprise : l'item stocke la date de sortie en salle
-// de la région de l'utilisateur quand elle est connue (voir DetailPage),
-// différente de la date TMDB mondiale ; worker/validate.ts n'en accepte
-// déjà plus que le format AAAA-MM-JJ.
+// Item à écrire d'après la fiche TMDB : titre, affiche et genres de TMDB.
+//
+// Sans fiche, un titre que le compte avait déjà (`stored`) garde ceux qui sont
+// enregistrés, jamais ceux du client. Une note ou un tri ne fait donc pas
+// disparaître un titre d'une liste ou d'un historique existant, même si TMDB a
+// retiré ou fusionné sa fiche, et ne marque pas `unverified` un titre d'avant
+// la vérification (il sortirait du contenu partagé). Un nouveau titre est
+// écarté (`null`) si TMDB ne le connaît pas, ou enregistré avec la marque si
+// TMDB n'a pas pu répondre.
+//
+// La date n'est pas reprise : l'item stocke la date de sortie en salle de la
+// région de l'utilisateur quand elle est connue (voir DetailPage), différente
+// de la date TMDB mondiale ; worker/validate.ts n'accepte que des dates.
 export function canonicalItem<T extends TitleFields>(
   item: T,
-  resolution: TitleResolution | undefined
+  resolution: TitleResolution | undefined,
+  stored?: Pick<TitleFields, "title" | "posterPath" | "genreIds" | "unverified">
 ): T | null {
-  if (resolution?.status === "missing") {
-    return null;
-  }
   if (resolution?.status !== "found") {
-    return item;
+    const missing = resolution?.status === "missing";
+    if (stored) {
+      return {
+        ...item,
+        title: stored.title,
+        posterPath: stored.posterPath,
+        genreIds: stored.genreIds ?? [],
+        unverified: missing || stored.unverified ? true : undefined,
+      };
+    }
+    return missing ? null : { ...item, unverified: true };
   }
   const { meta } = resolution;
   return {
@@ -238,15 +287,44 @@ export function canonicalItem<T extends TitleFields>(
     title: meta.title ?? item.title,
     posterPath: meta.posterPath,
     genreIds: meta.genreIds,
+    unverified: meta.title === null ? true : undefined,
   };
 }
 
-export function canonicalItems<T extends TitleFields>(
+// Items d'un contenu vu par d'autres (profil et listes partagés, fil des
+// abonnements) : ceux de TMDB, sans les titres que TMDB ne connaît pas ni ceux
+// écrits sans vérification. Un item d'avant la vérification (sans marque) et
+// pas encore vérifié reste affiché : les profils et listes déjà partagés ne se
+// vident pas, et chaque lecture en vérifie une partie.
+export function sharedItems<T extends TitleFields>(
   items: T[],
   resolutions: Map<string, TitleResolution>
 ): T[] {
   return items.flatMap((item) => {
-    const canonical = canonicalItem(item, resolutions.get(titleKeyOf(item)));
-    return canonical ? [canonical] : [];
+    const resolution = resolutions.get(titleKeyOf(item));
+    if (resolution?.status === "missing") {
+      return [];
+    }
+    const shared = resolution?.status === "found" ? canonicalItem(item, resolution) : item;
+    return shared && !shared.unverified ? [shared] : [];
   });
+}
+
+// Réponse de POST /api/library/titles : titre et affiche de chaque fiche
+// trouvée, `null` si TMDB n'en a pas (le client garde le titre enregistré). Un
+// titre pas encore vérifié n'y est pas : le client le redemande.
+export function localizedTitles(
+  resolutions: Map<string, TitleResolution>
+): Record<string, LocalizedTitle | null> {
+  const titles: Record<string, LocalizedTitle | null> = {};
+  for (const [key, resolution] of resolutions) {
+    if (resolution.status === "unverified") {
+      continue;
+    }
+    titles[key] =
+      resolution.status === "found" && resolution.meta.title !== null
+        ? { title: resolution.meta.title, posterPath: resolution.meta.posterPath }
+        : null;
+  }
+  return titles;
 }

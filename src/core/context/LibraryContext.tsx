@@ -13,9 +13,12 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "./AuthContext.tsx";
 import { useMembersOnly } from "./MembersOnlyContext.tsx";
 import { getDetails } from "../api/tmdb.ts";
+import { titleLanguageHeader } from "../api/titles.ts";
 import { currentTmdbLanguage } from "../api/tmdbClient.ts";
+import { localizeItem } from "../lib/localizedTitles.ts";
 import { withSeriesRating } from "../lib/seriesRatings.ts";
 import { logWarn } from "../logger.ts";
+import { useLocalizedTitles } from "./useLocalizedTitles.ts";
 import { syncClientHeaders, useLiveSyncEvent } from "../sync/liveSync.ts";
 import {
   LIBRARY_STORAGE_KEY,
@@ -52,7 +55,7 @@ const SYNC_DEBOUNCE_MS = 1200;
 function libraryWriteHeaders(): Record<string, string> {
   return {
     "content-type": "application/json",
-    "x-seancy-tmdb-language": currentTmdbLanguage(),
+    ...titleLanguageHeader(),
     ...syncClientHeaders(),
   };
 }
@@ -1284,11 +1287,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [customLists]
   );
 
-  const getListItems = useCallback(
-    (listId: string): LibraryItem[] => customLists[listId]?.items || [],
-    [customLists]
-  );
-
   // Glisser-déposer dans une liste perso : déplace `fromKey` juste avant ou
   // après `toKey`. L'ordre du tableau `items` porte directement le tri
   // manuel (pas besoin d'un artefact d'ordre séparé comme pour "Envie de
@@ -1323,13 +1321,51 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     [markCustomListDirty]
   );
 
+  // Titres et affiches affichés dans la langue de l'app (voir
+  // useLocalizedTitles.ts) : `state` et `customLists` gardent les items tels
+  // qu'enregistrés, seules les valeurs exposées plus bas sont traduites. Les
+  // plus récents d'abord, ce sont ceux qu'on voit en ouvrant une liste.
+  const titleKeys = useMemo(() => {
+    const byRecent = (a: LibraryItem, b: LibraryItem) => b.addedAt - a.addedAt;
+    return [
+      ...Object.values(state.watched).sort(byRecent),
+      ...Object.values(state.watchlist).sort(byRecent),
+      ...Object.values(customLists).flatMap((list) => list.items),
+    ].map((item) => makeKey(item.mediaType, item.id));
+  }, [state, customLists]);
+  const titles = useLocalizedTitles(
+    titleKeys,
+    currentTmdbLanguage(),
+    authStatus === "authenticated"
+  );
+
   const customListsArray = useMemo(
-    () => Object.values(customLists).sort((a, b) => a.createdAt - b.createdAt),
-    [customLists]
+    () =>
+      Object.values(customLists)
+        .sort((a, b) => a.createdAt - b.createdAt)
+        .map((list) => ({
+          ...list,
+          items: list.items.map((item) => localizeItem(item, titles)),
+        })),
+    [customLists, titles]
+  );
+
+  const getListItems = useCallback(
+    (listId: string): LibraryItem[] =>
+      customListsArray.find((list) => list.id === listId)?.items || [],
+    [customListsArray]
+  );
+
+  const sortedWatched = useMemo(
+    () =>
+      Object.values(state.watched)
+        .sort((a, b) => b.addedAt - a.addedAt)
+        .map((item) => localizeItem(item, titles)),
+    [state.watched, titles]
   );
 
   const orderedWatchlist = useMemo(() => {
-    const items = Object.values(state.watchlist);
+    const items = Object.values(state.watchlist).map((item) => localizeItem(item, titles));
     const orderIndex = new Map(watchlistOrder.map((key, i) => [key, i]));
     return items.slice().sort((a, b) => {
       const keyA = makeKey(a.mediaType, a.id);
@@ -1343,7 +1379,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       // fusion serveur) : les plus récemment ajoutés d'abord.
       return b.addedAt - a.addedAt;
     });
-  }, [state.watchlist, watchlistOrder]);
+  }, [state.watchlist, watchlistOrder, titles]);
 
   // Toute action utilisateur qui écrit dans la bibliothèque est réservée
   // aux membres connectés : pour un visiteur anonyme, elle ouvre la modale
@@ -1368,7 +1404,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<LibraryContextValue>(() => {
     return {
-      watched: Object.values(state.watched).sort((a, b) => b.addedAt - a.addedAt),
+      watched: sortedWatched,
       watchlist: orderedWatchlist,
       watchedIds: new Set(Object.keys(state.watched)),
       toggleWatched: actions.toggleWatched,
@@ -1404,6 +1440,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     gated,
     actions,
     state,
+    sortedWatched,
     orderedWatchlist,
     isWatched,
     isInWatchlist,
