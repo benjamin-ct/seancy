@@ -12,12 +12,7 @@
 import { execFileSync } from "node:child_process";
 
 /** Avis ignorés jusqu'à la date donnée (incluse), avec la raison. */
-export const EXCEPTIONS: Record<string, { until: string; why: string }> = {
-  "GHSA-fc5q-39xc-vjpf": {
-    until: "2026-12-17",
-    why: "picomatch (ReDoS sur des motifs de fichiers, outils de construction) : aucune version corrigée publiée le 17 nov. 2026",
-  },
-};
+export const EXCEPTIONS: Record<string, { until: string; why: string }> = {};
 
 const LEVELS = ["info", "low", "moderate", "high", "critical"];
 

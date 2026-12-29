@@ -56,10 +56,10 @@ export async function ask(
           "anthropic-version": "2023-06-01",
         },
         // Réflexion coupée : elle compterait dans max_tokens et pourrait laisser la réponse vide
+        // Pas de temperature : Haiku 5.5 la refuse (erreur 400)
         body: JSON.stringify({
           model: "claude-haiku-5-5",
           max_tokens: maxTokens + 160,
-          temperature: 0,
           thinking: { type: "disabled" },
           messages: images.length
             ? [

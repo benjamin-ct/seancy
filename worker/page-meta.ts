@@ -12,6 +12,7 @@
 // servie telle quelle : le partage perd son aperçu, l'appli reste intacte.
 import { SHARE_SLUG_PATTERN, USERNAME_PATTERN } from "./share-slug.ts";
 import { detectKnownCrawler } from "./bots.ts";
+import { robotsTxt } from "./robots.ts";
 import { checkRateLimitInMemory } from "./rate-limit-memory.ts";
 import { logError } from "./logger.ts";
 import { ADMIN_HOSTNAME, isProductionHostname } from "./sentry.ts";
@@ -405,37 +406,9 @@ export async function servePageWithMeta(
   }
 }
 
-// robots.txt : previews entièrement exclues ; en prod, pages privées ou
-// sans intérêt pour un moteur exclues. /api/ reste autorisé pour les
-// moteurs en général : Google en a besoin pour afficher le contenu des
-// pages qu'il indexe. Applebot est une exception ciblée (option G, carte
-// Trello mGxwbk06) : il ne suit pas le sitemap mais crawle en profondeur
-// via les liens "similaires", dispersant des dizaines de milliers de
-// requêtes/jour sur /media/, /personne/ et /api/tmdb/person/ — sans gain
-// d'indexation mesurable en contrepartie. Un groupe User-agent dédié ne fusionne pas
-// avec le groupe * (RFC 9309) : les Disallow communs doivent être répétés
-// ici, sinon Applebot regagnerait l'accès à /profil, /connexion, etc.
-const COMMON_DISALLOW = ["/profil", "/connexion", "/auth/", "/recherche", "/tickets"];
-
+// robots.txt : voir worker/robots.ts (robots exclus, Crawl-delay, pièges à robots).
 export function serveRobots(url: URL): Response {
-  // Espace admin : rien à indexer
-  const body =
-    isProductionHostname(url.hostname) && url.hostname !== ADMIN_HOSTNAME
-      ? [
-          "User-agent: *",
-          ...COMMON_DISALLOW.map((path) => `Disallow: ${path}`),
-          "",
-          "User-agent: Applebot",
-          ...COMMON_DISALLOW.map((path) => `Disallow: ${path}`),
-          "Disallow: /media/",
-          "Disallow: /personne/",
-          "Disallow: /api/tmdb/person/",
-          "",
-          `Sitemap: ${url.origin}/sitemap.xml`,
-          "",
-        ].join("\n")
-      : "User-agent: *\nDisallow: /\n";
-  return new Response(body, {
+  return new Response(robotsTxt(url.origin, url.hostname), {
     headers: {
       "content-type": "text/plain; charset=utf-8",
       "cache-control": "public, max-age=3600",
@@ -451,7 +424,6 @@ const SITEMAP_PATHS = [
   "/",
   "/nouveautes",
   "/prochainement",
-  "/aleatoire",
   "/conditions-utilisation",
   "/confidentialite",
 ];

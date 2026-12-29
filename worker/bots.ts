@@ -27,6 +27,8 @@ const KNOWN_CRAWLER_UA_PATTERNS = [
   "applebot",
   "facebookexternalhit",
   "meta-externalagent",
+  // Chrome piloté sans fenêtre (Puppeteer, Playwright) qui ne masque pas son user-agent
+  "headlesschrome",
 ];
 
 // Structurellement compatible avec le vrai `Request` du Worker (typé avec

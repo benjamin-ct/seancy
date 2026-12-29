@@ -78,6 +78,12 @@ export function regionName(
 // Région déduite de l'IP par le Worker (/api/region), ou null si
 // indisponible (hors ligne, dev local sans Worker).
 export function fetchRegion(): Promise<string | null> {
+  // Robot (voir botDetection.ts) : région par défaut, sans appel au Worker.
+  // Une requête de moins par page rendue, et un moteur qui crawle depuis les
+  // États-Unis voit les plateformes et dates de sortie françaises du site.
+  if (isLikelyAutomatedClient(navigator)) {
+    return Promise.resolve(null);
+  }
   return fetch("/api/region")
     .then((res) => (res.ok ? res.json() : null))
     .then((data: { country?: string } | null) => data?.country || null)

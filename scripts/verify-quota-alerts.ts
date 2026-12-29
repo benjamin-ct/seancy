@@ -3,7 +3,7 @@
 // envoi une seule fois. Script autonome, même principe que verify-tickets.ts.
 
 import type { Usage } from "../worker/cloudflare-usage.ts";
-import { claudeAlerts, cloudflareAlerts, newAlerts } from "../worker/quota-alerts.ts";
+import { claudeAlerts, cloudflareAlerts, newAlerts, requestSpike } from "../worker/quota-alerts.ts";
 
 let passed = 0;
 let failed = 0;
@@ -112,6 +112,57 @@ check(
     [`claude:seven_day_opus:${reset}:bad`, "bad"],
   ]
 );
+
+{
+  // Jours du 14 au 19 déc. 2026 (ExaSearchBot) : le 19 est 3,5 fois la médiane (68 k)
+  const days = (today: number) =>
+    usage(
+      {},
+      {
+        day: "2026-12-19",
+        history: [
+          ["2026-12-19", today],
+          ["2026-12-18", 92_650],
+          ["2026-12-17", 37_706],
+          ["2026-12-16", 41_235],
+          ["2026-12-15", 68_337],
+          ["2026-12-14", 72_675],
+        ].map(([date, requests]) => ({
+          date: date as string,
+          requests: requests as number,
+          errors: 0,
+          neurons: 0,
+          rowsWritten: 0,
+        })),
+      }
+    );
+  check("Pic du jour : alerte", requestSpike(days(234_580))?.key, "cf:spike:2026-12-19");
+  check("Pic du jour : dans les alertes Cloudflare", keys(cloudflareAlerts(days(234_580), NOW)), [
+    "cf:spike:2026-12-19",
+  ]);
+  check("Jour un peu chargé : rien", requestSpike(days(180_000)), null);
+  check(
+    "Sous le minimum : rien, même sans historique",
+    requestSpike(usage({}, { day: "2026-12-19", history: [] })),
+    null
+  );
+  check("Sans historique (tests précédents) : rien", requestSpike(usage({})), null);
+  check(
+    "Sans jour précédent : alerte sans comparaison",
+    requestSpike(
+      usage(
+        {},
+        {
+          day: "2026-12-19",
+          history: [
+            { date: "2026-12-19", requests: 200_000, errors: 0, neurons: 0, rowsWritten: 0 },
+          ],
+        }
+      )
+    )?.text.includes("habituel"),
+    false
+  );
+}
 
 {
   const a = cloudflareAlerts(usage({ rowsWritten: 41_000_000 }), NOW);
