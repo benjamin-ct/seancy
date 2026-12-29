@@ -1,16 +1,11 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { JellyfinConnection } from "../integrations/connections.ts";
-import type { ImportResult } from "../integrations/jellyfinImport.ts";
-import type { IntegrationErrorKind } from "../integrations/request.ts";
+import {
+  setJellyfinImportControls,
+  setJellyfinImportState,
+  type JellyfinImportState,
+} from "../integrations/importState.ts";
+import { errorKind } from "../integrations/request.ts";
 import {
   getIntegrations,
   saveIntegration,
@@ -28,21 +23,6 @@ import { useLibrary } from "./LibraryContext.tsx";
 //    depuis, à l'ouverture, au retour sur Seancy, puis régulièrement.
 // Pas de tâche planifiée côté Worker : il ne peut pas joindre un serveur du
 // réseau local, et n'a pas à appeler les autres.
-
-export type JellyfinImportState =
-  | { step: "idle" }
-  | { step: "reading" }
-  | { step: "running"; done: number; total: number }
-  | { step: "done"; result: ImportResult }
-  | { step: "error"; error: IntegrationErrorKind };
-
-interface JellyfinImportValue {
-  state: JellyfinImportState;
-  start: () => void;
-  stop: () => void;
-}
-
-const JellyfinImportContext = createContext<JellyfinImportValue | null>(null);
 
 // Serveur dont l'import complet a été demandé et n'est pas terminé (effacé à la
 // déconnexion, voir core/lib/accountStorage.ts).
@@ -70,11 +50,11 @@ function isSameServer(a: JellyfinConnection | undefined, b: JellyfinConnection):
   return a?.url === b.url && a.token === b.token;
 }
 
-export function JellyfinImportProvider({ children }: { children: ReactNode }): ReactNode {
+/** N'affiche rien : la progression se lit dans core/integrations/importState.ts. */
+export default function JellyfinImport(): null {
   const { jellyfin } = useIntegrations();
   const syncStatus = useAccountSyncStatus();
   const { accountLoaded, watched, watchlist, importWatched } = useLibrary();
-  const [state, setState] = useState<JellyfinImportState>({ step: "idle" });
   const runningRef = useRef<AbortController | null>(null);
   const nextCheckRef = useRef(0);
   const libraryRef = useRef({ watched, watchlist, importWatched });
@@ -95,7 +75,7 @@ export function JellyfinImportProvider({ children }: { children: ReactNode }): R
     const isCurrent = () => runningRef.current === controller;
     const show = (next: JellyfinImportState) => {
       if (mode !== "auto" && isCurrent()) {
-        setState(next);
+        setJellyfinImportState(next);
       }
     };
     if (mode === "manual") {
@@ -141,8 +121,6 @@ export function JellyfinImportProvider({ children }: { children: ReactNode }): R
       });
     } catch (err) {
       failed = true;
-      // Chargé à la demande, comme l'import : la plupart des visiteurs n'ont pas de Jellyfin.
-      const { errorKind } = await import("../integrations/request.ts");
       show({ step: "error", error: errorKind(err) });
     } finally {
       if (isCurrent()) {
@@ -152,11 +130,16 @@ export function JellyfinImportProvider({ children }: { children: ReactNode }): R
     }
   }, []);
 
-  const start = useCallback(() => void run("manual"), [run]);
-  const stop = useCallback(() => {
-    storageRemove(UNFINISHED_KEY);
-    runningRef.current?.abort();
-  }, []);
+  useEffect(() => {
+    setJellyfinImportControls({
+      start: () => void run("manual"),
+      stop: () => {
+        storageRemove(UNFINISHED_KEY);
+        runningRef.current?.abort();
+      },
+    });
+    return () => setJellyfinImportControls(null);
+  }, [run]);
 
   // Serveur retiré, remplacé, ou compte quitté : l'import en cours s'arrête.
   const server = jellyfin ? `${jellyfin.url}|${jellyfin.token}` : null;
@@ -165,7 +148,7 @@ export function JellyfinImportProvider({ children }: { children: ReactNode }): R
     return () => {
       runningRef.current?.abort();
       runningRef.current = null;
-      setState({ step: "idle" });
+      setJellyfinImportState({ step: "idle" });
     };
   }, [server]);
 
@@ -203,14 +186,5 @@ export function JellyfinImportProvider({ children }: { children: ReactNode }): R
     };
   }, [ready, server, run]);
 
-  const value = useMemo(() => ({ state, start, stop }), [state, start, stop]);
-  return <JellyfinImportContext.Provider value={value}>{children}</JellyfinImportContext.Provider>;
-}
-
-export function useJellyfinImport(): JellyfinImportValue {
-  const ctx = useContext(JellyfinImportContext);
-  if (!ctx) {
-    throw new Error("useJellyfinImport doit être utilisé dans un JellyfinImportProvider");
-  }
-  return ctx;
+  return null;
 }

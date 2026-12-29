@@ -168,15 +168,42 @@
       "failed_one": "{{count}} title could not be imported",
       "failed_other": "{{count}} titles could not be imported"
     },
+    "requests": {
+      "title": "Request a movie or a show",
+      "description": "Choose what receives your requests when you add a title from its page. Only one of the two is used at a time.",
+      "advised": "Recommended",
+      "seerr": {
+        "name": "Seerr",
+        "hint": "A single server to connect. It picks Radarr or Sonarr, the profile and the folder on its own."
+      },
+      "arr": {
+        "name": "Radarr and Sonarr",
+        "hint": "If you don't have Seerr. Each one is connected separately, with its own profile and folder."
+      },
+      "meanwhile": {
+        "seerr": "Until Radarr or Sonarr is connected, your requests still go through Seerr.",
+        "arr": "Until Seerr is connected, your requests still go through Radarr and Sonarr."
+      }
+    },
     "seerr": {
-      "description": "Request a movie or a show from its page. Seerr picks Radarr or Sonarr, the profile and the folder: this one link is enough. It must be reachable from the internet, over https. The API key is in Seerr, under Settings › General.",
-      "connectedHint": "Your requests are made with Seerr's administrator account, the one the API key belongs to."
+      "description": "Your server must be reachable from the internet, over https. The API key is in Seerr, under Settings › General.",
+      "test": "Test the connection",
+      "found": "Seerr answered.",
+      "who": "Your account in Seerr",
+      "pick": "Choose your name",
+      "whoHint": "Your requests will carry this name, with this account's permissions and quotas.",
+      "back": "Back",
+      "account": "Account {{user}}",
+      "connectedHint": "Your requests are made as {{user}}, with this account's permissions and quotas in Seerr.",
+      "change": "Change account",
+      "save": "Save",
+      "cancel": "Cancel"
     },
     "radarr": {
-      "description": "Without Seerr: add a movie to Radarr from its page. The API key is in Radarr, under Settings › General."
+      "description": "Add a movie to Radarr from its page. The API key is in Radarr, under Settings › General."
     },
     "sonarr": {
-      "description": "Without Seerr: add a show to Sonarr (version 4) from its page. The API key is in Sonarr, under Settings › General."
+      "description": "Add a show to Sonarr (version 4) from its page. The API key is in Sonarr, under Settings › General."
     },
     "qualityProfile": "Quality profile",
     "rootFolder": "Folder",
@@ -196,7 +223,7 @@
       "unsupported": "This server did not answer as expected. Check the address and the version.",
       "failed": "The server returned an error. Please try again later.",
       "notReady": "No quality profile or folder is set up on this server. Add one, then try again.",
-      "notPublic": "Seancy can only call Seerr at a public https address with a domain name. On a local network, connect Radarr and Sonarr instead.",
+      "notPublic": "Seancy can only call Seerr at a public https address with a domain name. On a local network, choose Radarr and Sonarr instead.",
       "offline": "Seerr is not answering. Check the address, and that it can be reached from the internet.",
       "refused": "Seerr refused this request: blocked title, quota reached or missing permissions.",
       "notSaved": "Seerr is not saved to your account yet. Try again in a moment."
@@ -227,7 +254,9 @@
       "available": "Available",
       "request": "Request on Seerr",
       "requestRest": "Request the rest",
-      "requesting": "Requesting…"
+      "requesting": "Requesting…",
+      "as": "The request will be made as {{user}}.",
+      "denied": "Access denied: the key has changed, or your Seerr account no longer exists. Check it in Settings › Integrations."
     },
     "retry": "Try again"
   },
@@ -886,7 +915,7 @@
       },
       "personalServers": {
         "label": "Personal servers",
-        "text": " (if you connect any in Settings → Integrations): the address of your Jellyfin, Seerr, Radarr or Sonarr servers, their key or access token, your Jellyfin account name and your preferences for adding and importing titles are saved to your account, so that they follow you on your devices. They are encrypted in our database and used for nothing else. Your browser calls Jellyfin, Radarr and Sonarr itself. Seerr is called by Seancy's server, which uses your key to read the status of the title on screen and to send your requests. Your Jellyfin password is never saved. Removing a server immediately erases what we keep about it. If you run the import from Jellyfin, all the movies and episodes you have watched there are added to your personal library, with their viewing date. What you watch there afterwards is added automatically, unless you turn automatic import off."
+        "text": " (if you connect any in Settings → Integrations): the address of your Jellyfin, Seerr, Radarr or Sonarr servers, their key or access token, your Jellyfin account name, the name and number of your Seerr account and your preferences for adding and importing titles are saved to your account, so that they follow you on your devices. They are encrypted in our database and used for nothing else. Your browser calls Jellyfin, Radarr and Sonarr itself. Seerr is called by Seancy's server, which uses your key to read the status of the title on screen and to send your requests as the account you chose. For that choice, it reads the list of accounts on your Seerr and shows it to you, without keeping it. Your Jellyfin password is never saved. Removing a server immediately erases what we keep about it. If you run the import from Jellyfin, all the movies and episodes you have watched there are added to your personal library, with their viewing date. What you watch there afterwards is added automatically, unless you turn automatic import off."
       },
       "technical": {
         "label": "Technical data",

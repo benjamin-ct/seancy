@@ -40,6 +40,75 @@
   overflow-wrap: anywhere;
 }
 
+.targets {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.target {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  cursor: pointer;
+}
+
+.target:hover {
+  border-color: var(--border-2);
+}
+
+.targetOn,
+.targetOn:hover {
+  border-color: var(--control);
+  box-shadow: 0 0 0 1px var(--control);
+}
+
+.target input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  accent-color: var(--control);
+}
+
+.targetText {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.targetName {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-weight: 700;
+  font-size: 15.5px;
+}
+
+.targetHint {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.badge {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--ok-soft);
+  color: var(--ok-ink);
+  font-size: 12.5px;
+}
+
+.found {
+  margin-bottom: 14px;
+}
+
 .options {
   display: flex;
   flex-direction: column;
@@ -162,6 +231,12 @@
   align-items: flex-start;
   gap: 12px;
   margin-top: 16px;
+}
+
+@media (max-width: 860px) {
+  .targets {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -7,10 +7,11 @@ import {
   type ArrApp,
   type ArrStatus,
 } from "../../../core/integrations/arr.ts";
-import type {
-  ArrConnection,
-  JellyfinConnection,
-  SeerrStatus,
+import {
+  requestTarget,
+  type ArrConnection,
+  type JellyfinConnection,
+  type SeerrStatus,
 } from "../../../core/integrations/connections.ts";
 import {
   forgetJellyfinTitles,
@@ -39,11 +40,13 @@ type Loaded<T> =
 function ServerRow({
   name,
   status,
+  hint,
   ok,
   children,
 }: {
   name: string;
   status: ReactNode;
+  hint?: ReactNode;
   ok?: boolean;
   children?: ReactNode;
 }) {
@@ -54,6 +57,7 @@ function ServerRow({
         <span className={`${styles.status} ${ok ? styles.statusOk : ""}`} role="status">
           {status}
         </span>
+        {hint && <span className={styles.hint}>{hint}</span>}
       </div>
       {children && <div className={styles.actions}>{children}</div>}
     </li>
@@ -164,7 +168,11 @@ function JellyfinRow({
   );
 }
 
-function SeerrRow({ mediaType, tmdbId }: Omit<TitleProps, "title">) {
+function SeerrRow({
+  mediaType,
+  tmdbId,
+  userName,
+}: Omit<TitleProps, "title"> & { userName: string }) {
   const { t } = useTranslation();
   const [state, setState] = useState<Loaded<SeerrStatus>>({ step: "loading" });
   const [reloadKey, setReloadKey] = useState(0);
@@ -185,8 +193,13 @@ function SeerrRow({ mediaType, tmdbId }: Omit<TitleProps, "title">) {
     return <ServerRow name="Seerr" status={t("homeServers.checking")} />;
   }
   if (state.step === "error") {
+    // Clé et compte choisi sont refusés de la même façon par Seerr.
+    const message =
+      state.error === "unauthorized"
+        ? t("homeServers.seerr.denied")
+        : t(`integrationsPage.errors.${state.error}`);
     return (
-      <ServerRow name="Seerr" status={t(`integrationsPage.errors.${state.error}`)}>
+      <ServerRow name="Seerr" status={message}>
         <RetryButton name="Seerr" onClick={() => setReloadKey((key) => key + 1)} />
       </ServerRow>
     );
@@ -210,6 +223,7 @@ function SeerrRow({ mediaType, tmdbId }: Omit<TitleProps, "title">) {
     <ServerRow
       name="Seerr"
       status={t(`homeServers.seerr.${status}`)}
+      hint={canRequest && t("homeServers.seerr.as", { user: userName })}
       ok={status === "available" || status === "partial"}
     >
       {canRequest && (
@@ -327,7 +341,11 @@ export default function HomeServers({
   const { t } = useTranslation();
   const integrations = useIntegrations();
   const app: ArrApp = mediaType === "movie" ? "radarr" : "sonarr";
-  const { jellyfin, seerr, [app]: arr } = integrations;
+  const { jellyfin } = integrations;
+  // Un seul des deux reçoit les demandes, même si tout est relié.
+  const viaSeerr = requestTarget(integrations) === "seerr";
+  const seerr = viaSeerr ? integrations.seerr : undefined;
+  const arr = viaSeerr ? undefined : integrations[app];
   // Lignes propres à chaque titre : une réponse tardive (ajout, marquer vu) ne
   // s'affiche pas sur la fiche ouverte entre-temps.
   const titleKey = `${mediaType}:${tmdbId}`;
@@ -349,7 +367,14 @@ export default function HomeServers({
             watched={watched}
           />
         )}
-        {seerr && <SeerrRow key={`seerr:${titleKey}`} mediaType={mediaType} tmdbId={tmdbId} />}
+        {seerr && (
+          <SeerrRow
+            key={`seerr:${titleKey}`}
+            mediaType={mediaType}
+            tmdbId={tmdbId}
+            userName={seerr.userName}
+          />
+        )}
         {arr && <ArrRow key={`${app}:${titleKey}`} app={app} connection={arr} tmdbId={tmdbId} />}
       </ul>
     </section>

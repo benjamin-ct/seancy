@@ -1,6 +1,6 @@
 // Import des titres vus sur Jellyfin : lit le serveur, complète chaque titre
 // avec sa fiche TMDB (affiche, genres, durée), puis l'ajoute à la bibliothèque
-// par lots. Lancé par core/context/JellyfinImportContext.tsx.
+// par lots. Lancé par core/context/JellyfinImport.tsx.
 import { estimateRuntimeMinutes, getImportDetails } from "../api/tmdb.ts";
 import { TmdbHttpError } from "../api/tmdbClient.ts";
 import type { ImportedTitle, LibraryItem } from "../types/library.ts";

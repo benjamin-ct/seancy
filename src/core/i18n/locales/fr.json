@@ -168,15 +168,42 @@
       "failed_one": "{{count}} titre n'a pas pu être importé",
       "failed_other": "{{count}} titres n'ont pas pu être importés"
     },
+    "requests": {
+      "title": "Demander un film ou une série",
+      "description": "Choisissez ce qui reçoit vos demandes quand vous ajoutez un titre depuis sa fiche. Un seul des deux sert à la fois.",
+      "advised": "Conseillé",
+      "seerr": {
+        "name": "Seerr",
+        "hint": "Un seul serveur à relier. Il choisit lui-même Radarr ou Sonarr, le profil et le dossier."
+      },
+      "arr": {
+        "name": "Radarr et Sonarr",
+        "hint": "Si vous n'avez pas Seerr. Chacun se relie à part, avec son profil et son dossier."
+      },
+      "meanwhile": {
+        "seerr": "Tant que Radarr ou Sonarr n'est pas relié, vos demandes passent encore par Seerr.",
+        "arr": "Tant que Seerr n'est pas relié, vos demandes passent encore par Radarr et Sonarr."
+      }
+    },
     "seerr": {
-      "description": "Demandez un film ou une série depuis sa fiche. Seerr choisit Radarr ou Sonarr, le profil et le dossier\u00a0: ce seul lien suffit. Il doit être accessible depuis Internet, en https. La clé d'API se trouve dans Seerr, Settings › General.",
-      "connectedHint": "Vos demandes sont faites avec le compte administrateur de Seerr, celui de la clé d'API."
+      "description": "Votre serveur doit être accessible depuis Internet, en https. La clé d'API se trouve dans Seerr, Settings › General.",
+      "test": "Tester la connexion",
+      "found": "Seerr a répondu.",
+      "who": "Votre compte dans Seerr",
+      "pick": "Choisissez votre nom",
+      "whoHint": "Vos demandes porteront ce nom, avec les droits et les quotas de ce compte.",
+      "back": "Retour",
+      "account": "Compte {{user}}",
+      "connectedHint": "Vos demandes sont faites au nom de {{user}}, avec les droits et les quotas de ce compte dans Seerr.",
+      "change": "Changer de compte",
+      "save": "Enregistrer",
+      "cancel": "Annuler"
     },
     "radarr": {
-      "description": "Sans Seerr\u00a0: ajoutez un film à Radarr depuis sa fiche. La clé d'API se trouve dans Radarr, Settings › General."
+      "description": "Ajoutez un film à Radarr depuis sa fiche. La clé d'API se trouve dans Radarr, Settings › General."
     },
     "sonarr": {
-      "description": "Sans Seerr\u00a0: ajoutez une série à Sonarr (version 4) depuis sa fiche. La clé d'API se trouve dans Sonarr, Settings › General."
+      "description": "Ajoutez une série à Sonarr (version 4) depuis sa fiche. La clé d'API se trouve dans Sonarr, Settings › General."
     },
     "qualityProfile": "Profil de qualité",
     "rootFolder": "Dossier",
@@ -196,7 +223,7 @@
       "unsupported": "Ce serveur ne répond pas comme prévu. Vérifiez l'adresse et la version.",
       "failed": "Le serveur a renvoyé une erreur. Réessayez plus tard.",
       "notReady": "Aucun profil de qualité ou dossier n'est réglé sur ce serveur. Ajoutez-en un, puis réessayez.",
-      "notPublic": "Seancy ne peut appeler Seerr qu'à une adresse publique en https, avec un nom de domaine. Sur un réseau local, reliez plutôt Radarr et Sonarr.",
+      "notPublic": "Seancy ne peut appeler Seerr qu'à une adresse publique en https, avec un nom de domaine. Sur un réseau local, choisissez plutôt Radarr et Sonarr.",
       "offline": "Seerr ne répond pas. Vérifiez l'adresse, et qu'il est accessible depuis Internet.",
       "refused": "Seerr a refusé cette demande\u00a0: titre bloqué, quota atteint ou droits insuffisants.",
       "notSaved": "Seerr n'est pas encore enregistré sur votre compte. Réessayez dans un instant."
@@ -227,7 +254,9 @@
       "available": "Disponible",
       "request": "Demander sur Seerr",
       "requestRest": "Demander la suite",
-      "requesting": "Demande…"
+      "requesting": "Demande…",
+      "as": "La demande sera faite au nom de {{user}}.",
+      "denied": "Accès refusé\u00a0: la clé a changé, ou votre compte Seerr n'existe plus. À revoir dans Réglages › Intégrations."
     },
     "retry": "Réessayer"
   },
@@ -886,7 +915,7 @@
       },
       "personalServers": {
         "label": "Serveurs personnels",
-        "text": " (si vous en reliez dans Réglages → Intégrations)\u00a0: l'adresse de vos serveurs Jellyfin, Seerr, Radarr ou Sonarr, leur clé ou jeton d'accès, le nom de votre compte Jellyfin et vos choix d'ajout et d'import sont enregistrés sur votre compte, pour vous suivre sur vos appareils. Ils sont chiffrés dans notre base de données et ne servent qu'à cela. Votre navigateur appelle lui-même Jellyfin, Radarr et Sonarr. Seerr est appelé par le serveur de Seancy, qui utilise votre clé pour lire l'état du titre affiché et envoyer vos demandes. Votre mot de passe Jellyfin n'est jamais enregistré. Retirer un serveur efface aussitôt ce que nous gardons sur lui. Si vous lancez l'import depuis Jellyfin, tous les films et épisodes que vous y avez vus rejoignent votre bibliothèque personnelle, avec leur date de visionnage. Ce que vous y regardez ensuite s'ajoute automatiquement, sauf si vous coupez l'import automatique."
+        "text": " (si vous en reliez dans Réglages → Intégrations)\u00a0: l'adresse de vos serveurs Jellyfin, Seerr, Radarr ou Sonarr, leur clé ou jeton d'accès, le nom de votre compte Jellyfin, le nom et le numéro de votre compte Seerr et vos choix d'ajout et d'import sont enregistrés sur votre compte, pour vous suivre sur vos appareils. Ils sont chiffrés dans notre base de données et ne servent qu'à cela. Votre navigateur appelle lui-même Jellyfin, Radarr et Sonarr. Seerr est appelé par le serveur de Seancy, qui utilise votre clé pour lire l'état du titre affiché et envoyer vos demandes au nom du compte que vous avez choisi. Pour ce choix, il lit la liste des comptes de votre Seerr et vous la montre, sans la garder. Votre mot de passe Jellyfin n'est jamais enregistré. Retirer un serveur efface aussitôt ce que nous gardons sur lui. Si vous lancez l'import depuis Jellyfin, tous les films et épisodes que vous y avez vus rejoignent votre bibliothèque personnelle, avec leur date de visionnage. Ce que vous y regardez ensuite s'ajoute automatiquement, sauf si vous coupez l'import automatique."
       },
       "technical": {
         "label": "Données techniques",

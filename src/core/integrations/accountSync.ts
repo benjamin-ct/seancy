@@ -1,6 +1,6 @@
 // Serveurs reliés ↔ compte Seancy (worker/integrations.ts) : ce qui change sur
 // cet appareil est envoyé, puis le compte est relu. Déclenché par
-// core/context/IntegrationsAccountSync.tsx.
+// core/context/IntegrationsSync.tsx.
 import { logWarn } from "../logger.ts";
 import { syncClientHeaders } from "../sync/liveSync.ts";
 import { cleanIntegrations, isIntegrationName, type IntegrationName } from "./connections.ts";

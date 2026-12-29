@@ -15,7 +15,7 @@ export interface JellyfinConnection {
   userName: string;
   serverId: string;
   serverName: string;
-  /** Importer les titres vus sans clic (core/context/JellyfinImportContext.tsx). */
+  /** Importer les titres vus sans clic (core/context/JellyfinImport.tsx). */
   autoImport: boolean;
   /** Date de visionnage la plus récente déjà importée (heure du serveur), `null`
    * avant le premier import complet, toujours lancé à la main. L'import
@@ -25,9 +25,24 @@ export interface JellyfinConnection {
 }
 
 /** Seerr (ex-Overseerr et Jellyseerr). Appelé par le Worker, voir worker/seerr.ts. */
-export interface SeerrConnection {
+export interface SeerrServer {
   url: string;
+  /** Clé d'administration : Seerr n'en a pas d'autre. */
   apiKey: string;
+}
+
+export interface SeerrConnection extends SeerrServer {
+  /** Compte Seerr choisi par l'utilisateur : ses demandes sont faites en son nom. */
+  userId: number;
+  userName: string;
+  /** Reçoit les demandes ; sinon ce sont Radarr et Sonarr (voir requestTarget). */
+  active: boolean;
+}
+
+/** Compte de Seerr, proposé au moment de relier le serveur. */
+export interface SeerrUser {
+  id: number;
+  name: string;
 }
 
 /** Où en est un titre dans Seerr. `none` : jamais demandé. */
@@ -71,6 +86,19 @@ export interface Integrations {
   seerr?: SeerrConnection;
   radarr?: ArrConnection;
   sonarr?: ArrConnection;
+}
+
+export type RequestTarget = "seerr" | "arr";
+
+/** Qui reçoit les demandes faites depuis une fiche : Seerr, ou Radarr et Sonarr,
+ * jamais les deux. Seerr par défaut. Tant que rien n'est relié du côté choisi,
+ * l'autre continue de servir. */
+export function requestTarget({ seerr, radarr, sonarr }: Integrations): RequestTarget {
+  const hasArr = Boolean(radarr || sonarr);
+  if (!seerr) {
+    return hasArr ? "arr" : "seerr";
+  }
+  return seerr.active || !hasArr ? "seerr" : "arr";
 }
 
 /** Réponse de GET /api/integrations. */
@@ -118,7 +146,8 @@ function cleanJellyfin(raw: Record<string, unknown>): JellyfinConnection | null 
   };
 }
 
-function cleanSeerr(raw: Record<string, unknown>): SeerrConnection | null {
+/** Adresse et clé seulement, avant le choix du compte. */
+export function cleanSeerrServer(raw: Record<string, unknown>): SeerrServer | null {
   const parsed = parsePublicServerUrl(cleanText(raw.url) ?? "");
   const apiKey = cleanText(raw.apiKey);
   // Une clé part en en-tête HTTP : ni espace ni caractère accentué.
@@ -126,6 +155,20 @@ function cleanSeerr(raw: Record<string, unknown>): SeerrConnection | null {
     return null;
   }
   return { url: parsed.url, apiKey };
+}
+
+function cleanSeerr(raw: Record<string, unknown>): SeerrConnection | null {
+  const server = cleanSeerrServer(raw);
+  const userId = raw.userId as number;
+  if (!server || !Number.isSafeInteger(userId) || userId <= 0) {
+    return null;
+  }
+  return {
+    ...server,
+    userId,
+    userName: cleanText(raw.userName) ?? `#${userId}`,
+    active: raw.active !== false,
+  };
 }
 
 function cleanArr(raw: Record<string, unknown>): ArrConnection | null {

@@ -56,6 +56,54 @@ export function UrlField({
   );
 }
 
+export function SelectField<T extends string | number>({
+  label,
+  value,
+  options,
+  onChange,
+  placeholder,
+  autoFocus,
+}: {
+  label: string;
+  /** `null` : rien de choisi, `placeholder` s'affiche. */
+  value: T | null;
+  options: { value: T; label: string }[];
+  onChange: (value: T) => void;
+  placeholder?: string;
+  autoFocus?: boolean;
+}) {
+  return (
+    <label className={accountStyles.field}>
+      <span>{label}</span>
+      <div className={styles.selectWrap}>
+        <select
+          className={styles.select}
+          autoFocus={autoFocus}
+          value={value ?? ""}
+          onChange={(e) => {
+            const picked = options.find((option) => String(option.value) === e.target.value);
+            if (picked) {
+              onChange(picked.value);
+            }
+          }}
+        >
+          {value === null && (
+            <option value="" disabled>
+              {placeholder}
+            </option>
+          )}
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <Icon name="chevronDown" size={16} />
+      </div>
+    </label>
+  );
+}
+
 export function ErrorLine({ error }: { error: FormError | null }) {
   const { t } = useTranslation();
   return error ? (

@@ -55,6 +55,12 @@
   font-size: 14px;
 }
 
+.hint {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 .statusOk {
   color: var(--ok-ink);
 }

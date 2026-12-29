@@ -6,14 +6,21 @@
 // Le Worker appelle ici une adresse choisie par l'utilisateur. Limites :
 //  - https et nom de domaine public seulement (parsePublicServerUrl), jamais
 //    une adresse de Seancy ;
-//  - quatre chemins fixes, aucune redirection suivie, délai et taille bornés ;
-//  - seul un état (« demandé », « disponible »…) revient au navigateur, jamais
-//    la réponse du serveur.
+//  - chemins fixes, aucune redirection suivie, délai et taille bornés ;
+//  - seuls un état (« demandé », « disponible »…) et, au moment de relier le
+//    serveur, le nom de ses comptes reviennent au navigateur, jamais la réponse
+//    du serveur.
+//
+// La clé d'API de Seerr est celle de son administrateur. L'en-tête `x-api-user`
+// fait agir Seerr au nom d'un de ses comptes : la demande porte son nom, et suit
+// ses droits, ses quotas et sa règle d'approbation.
 // Testé par scripts/verify-integrations.ts.
 import type {
   SeerrConnection,
   SeerrErrorKind,
+  SeerrServer,
   SeerrStatus,
+  SeerrUser,
 } from "../src/core/integrations/connections.ts";
 import type { MediaType } from "../src/core/types/tmdb.ts";
 import { PRODUCTION_HOSTNAME } from "./hostnames.ts";
@@ -66,7 +73,12 @@ interface Answer {
   body: Record<string, unknown>;
 }
 
-async function call(server: SeerrConnection, path: string, body?: unknown): Promise<Answer> {
+/** Au nom de `userId` s'il est connu, sinon de l'administrateur. */
+async function call(
+  server: SeerrServer & { userId?: number },
+  path: string,
+  body?: unknown
+): Promise<Answer> {
   if (isOwnHost(server.url)) {
     throw new SeerrError("unsupported");
   }
@@ -78,6 +90,7 @@ async function call(server: SeerrConnection, path: string, body?: unknown): Prom
       headers: {
         accept: "application/json",
         "x-api-key": server.apiKey,
+        ...(server.userId === undefined ? {} : { "x-api-user": String(server.userId) }),
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -114,13 +127,58 @@ async function call(server: SeerrConnection, path: string, body?: unknown): Prom
   };
 }
 
-/** L'adresse répond comme Seerr et accepte la clé, sinon une SeerrError. */
+const USERS_PER_PAGE = 100;
+const MAX_USER_PAGES = 10;
+const MAX_NAME_LENGTH = 100;
+
+function toUser(raw: unknown): SeerrUser | null {
+  const { id, displayName } = (raw ?? {}) as { id?: unknown; displayName?: unknown };
+  if (!Number.isSafeInteger(id)) {
+    return null;
+  }
+  const name = typeof displayName === "string" ? displayName.trim() : "";
+  return { id: id as number, name: name.slice(0, MAX_NAME_LENGTH) || `#${id}` };
+}
+
+/** Comptes du serveur. Échoue si l'adresse n'est pas celle d'un Seerr ou si la
+ * clé est refusée : sert aussi de test de connexion. */
+export async function listSeerrUsers(server: SeerrServer): Promise<SeerrUser[]> {
+  const users = new Map<number, SeerrUser>();
+  let read = 0;
+  for (let page = 0; page < MAX_USER_PAGES; page++) {
+    const { status, body } = await call(server, `/user?take=${USERS_PER_PAGE}&skip=${read}`);
+    if (status === 403) {
+      throw new SeerrError("unauthorized");
+    }
+    const { results, pageInfo } = body;
+    if (status !== 200 || !Array.isArray(results)) {
+      throw new SeerrError("unsupported");
+    }
+    for (const user of results.map(toUser)) {
+      if (user) {
+        users.set(user.id, user);
+      }
+    }
+    read += results.length;
+    const total = Number((pageInfo as { results?: unknown } | undefined)?.results);
+    if (results.length === 0 || !(read < total)) {
+      break;
+    }
+  }
+  if (users.size === 0) {
+    throw new SeerrError("unsupported");
+  }
+  return [...users.values()];
+}
+
+/** Seerr accepte bien d'agir au nom du compte choisi. Une version qui ignorerait
+ * `x-api-user` répondrait avec l'administrateur : les demandes porteraient son nom. */
 export async function checkSeerr(server: SeerrConnection): Promise<void> {
   const { status, body } = await call(server, "/auth/me");
   if (status === 403) {
     throw new SeerrError("unauthorized");
   }
-  if (status !== 200 || typeof body.id !== "number") {
+  if (status !== 200 || body.id !== server.userId) {
     throw new SeerrError("unsupported");
   }
 }
@@ -167,7 +225,8 @@ export async function requestOnSeerr(
     throw new SeerrError("failed");
   }
   const current = await getSeerrStatus(server, mediaType, tmdbId);
-  // Clé refusée : la relecture l'a déjà dit. Reste un titre bloqué ou un quota atteint.
+  // Clé refusée ou compte supprimé : la relecture l'a déjà dit. Reste un titre
+  // bloqué, un quota atteint, ou un compte sans droit de demander.
   if (status === 403) {
     throw new SeerrError("refused");
   }

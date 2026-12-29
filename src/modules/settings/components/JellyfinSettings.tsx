@@ -1,7 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { useJellyfinImport } from "../../../core/context/JellyfinImportContext.tsx";
 import type { JellyfinConnection } from "../../../core/integrations/connections.ts";
+import {
+  startJellyfinImport,
+  stopJellyfinImport,
+  useJellyfinImportState,
+} from "../../../core/integrations/importState.ts";
 import {
   connectJellyfin,
   forgetJellyfinTitles,
@@ -78,7 +82,7 @@ function ConnectForm() {
 
 function ImportPanel({ connection }: { connection: JellyfinConnection }) {
   const { t } = useTranslation();
-  const { state, start, stop } = useJellyfinImport();
+  const state = useJellyfinImportState();
 
   if (state.step === "reading") {
     return (
@@ -107,7 +111,7 @@ function ImportPanel({ connection }: { connection: JellyfinConnection }) {
           </div>
         </div>
         <p className={accountStyles.hint}>{t("integrationsPage.jellyfin.background")}</p>
-        <button type="button" className={accountStyles.secondaryBtn} onClick={stop}>
+        <button type="button" className={accountStyles.secondaryBtn} onClick={stopJellyfinImport}>
           {t("integrationsPage.jellyfin.stop")}
         </button>
       </div>
@@ -139,7 +143,7 @@ function ImportPanel({ connection }: { connection: JellyfinConnection }) {
       <button
         type="button"
         className={imported ? accountStyles.secondaryBtn : accountStyles.primaryBtn}
-        onClick={start}
+        onClick={startJellyfinImport}
       >
         {t(`integrationsPage.jellyfin.${imported ? "importAll" : "import"}`)}
       </button>
@@ -168,11 +172,10 @@ function ImportPanel({ connection }: { connection: JellyfinConnection }) {
 export default function JellyfinSettings() {
   const { t } = useTranslation();
   const { jellyfin } = useIntegrations();
-  const { stop } = useJellyfinImport();
 
   function disconnect() {
     if (jellyfin) {
-      stop();
+      stopJellyfinImport();
       // Au mieux : un serveur éteint n'empêche pas de le retirer d'ici.
       logoutJellyfin(jellyfin).catch(() => {});
       forgetJellyfinTitles();

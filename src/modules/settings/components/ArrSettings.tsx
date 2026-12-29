@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import Icon from "../../../shared/components/Icon/Icon.tsx";
 import { loadArrChoices, type ArrApp, type ArrChoices } from "../../../core/integrations/arr.ts";
 import {
   SONARR_MONITOR_OPTIONS,
@@ -11,7 +10,14 @@ import { saveIntegration, useIntegrations } from "../../../core/integrations/sto
 import { SettingsRow } from "../../profile/components/SettingsGroup.tsx";
 import accountStyles from "../../profile/components/AccountSettings.module.css";
 import { errorKind } from "../../../core/integrations/request.ts";
-import { ConnectedHeader, ErrorLine, SwitchRow, TextField, UrlField } from "./IntegrationParts.tsx";
+import {
+  ConnectedHeader,
+  ErrorLine,
+  SelectField,
+  SwitchRow,
+  TextField,
+  UrlField,
+} from "./IntegrationParts.tsx";
 import { readServerUrl, type FormError } from "./integrationForm.ts";
 import styles from "./Integrations.module.css";
 
@@ -86,43 +92,6 @@ function ConnectForm({
       </div>
       <ErrorLine error={error} />
     </form>
-  );
-}
-
-function SelectField<T extends string | number>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: { value: T; label: string }[];
-  onChange: (value: T) => void;
-}) {
-  return (
-    <label className={accountStyles.field}>
-      <span>{label}</span>
-      <div className={styles.selectWrap}>
-        <select
-          className={styles.select}
-          value={value}
-          onChange={(e) => {
-            const picked = options.find((option) => String(option.value) === e.target.value);
-            if (picked) {
-              onChange(picked.value);
-            }
-          }}
-        >
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <Icon name="chevronDown" size={16} />
-      </div>
-    </label>
   );
 }
 

@@ -6,9 +6,8 @@ import Icon from "../../../shared/components/Icon/Icon.tsx";
 import { Loading } from "../../../shared/components/index.ts";
 import accountStyles from "../../profile/components/AccountSettings.module.css";
 import { SettingsGroup, SettingsRow } from "../../profile/components/SettingsGroup.tsx";
-import ArrSettings from "../components/ArrSettings.tsx";
 import JellyfinSettings from "../components/JellyfinSettings.tsx";
-import SeerrSettings from "../components/SeerrSettings.tsx";
+import RequestSettings from "../components/RequestSettings.tsx";
 import styles from "../components/Integrations.module.css";
 
 function SyncNotice() {
@@ -66,9 +65,7 @@ export default function IntegrationsPage() {
         <SyncNotice />
       </SettingsRow>
       <JellyfinSettings />
-      <SeerrSettings />
-      <ArrSettings app="radarr" />
-      <ArrSettings app="sonarr" />
+      <RequestSettings />
     </SettingsGroup>
   );
 }

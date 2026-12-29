@@ -83,6 +83,7 @@ import { getTonightSuggestions, skipTonightSuggestion } from "./ai-suggestions.t
 import { isMediaType } from "../src/core/validation/mediaType.ts";
 import {
   cleanConnection,
+  cleanSeerrServer,
   INTEGRATION_NAMES,
   isIntegrationName,
 } from "../src/core/integrations/connections.ts";
@@ -92,7 +93,7 @@ import {
   setIntegrationForUser,
 } from "./integrations.ts";
 import { usableSecret } from "./secret-box.ts";
-import { checkSeerr, getSeerrStatus, requestOnSeerr, SeerrError } from "./seerr.ts";
+import { checkSeerr, getSeerrStatus, listSeerrUsers, requestOnSeerr, SeerrError } from "./seerr.ts";
 import { sendPush, ExpiredSubscriptionError } from "./push.ts";
 import {
   isValidEmail,
@@ -2775,7 +2776,9 @@ async function handleWriteIntegration(request: Request, env: Env, name: string):
 }
 
 // Seerr, appelé par le Worker (voir worker/seerr.ts) :
-//  - POST …/check : essaie l'adresse et la clé saisies, avant de les enregistrer ;
+//  - POST …/users : essaie l'adresse et la clé saisies, et donne les comptes du
+//    serveur, pour que l'utilisateur dise lequel est le sien ;
+//  - POST …/check : essaie le compte choisi, avant d'enregistrer le serveur ;
 //  - GET …/title et POST …/request : état et demande d'un titre, avec le serveur
 //    enregistré sur le compte.
 // En cas d'échec, `kind` dit lequel (SeerrErrorKind) : le message est traduit
@@ -2804,6 +2807,13 @@ async function handleSeerr(request: Request, env: Env, action: string): Promise<
   }
   const body = request.method === "POST" ? await readJsonObject(request) : null;
   try {
+    if (action === "users") {
+      const server = body && cleanSeerrServer(body);
+      if (!server) {
+        return json({ kind: "unsupported" }, 400);
+      }
+      return json({ users: await listSeerrUsers(server) });
+    }
     if (action === "check") {
       const server = cleanConnection("seerr", body);
       if (!server) {
@@ -3825,7 +3835,9 @@ async function routeRequest(
     return handleWriteIntegration(request, env, integrationMatch[1]);
   }
 
-  const seerrMatch = url.pathname.match(/^\/api\/integrations\/seerr\/(check|title|request)$/);
+  const seerrMatch = url.pathname.match(
+    /^\/api\/integrations\/seerr\/(users|check|title|request)$/
+  );
   if (seerrMatch && request.method === (seerrMatch[1] === "title" ? "GET" : "POST")) {
     return handleSeerr(request, env, seerrMatch[1]);
   }

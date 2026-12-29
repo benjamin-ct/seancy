@@ -13,6 +13,7 @@ import {
   cleanConnection,
   cleanIntegrations,
   mergeAccount,
+  requestTarget,
   type ArrConnection,
 } from "../src/core/integrations/connections.ts";
 import {
@@ -33,7 +34,13 @@ import { parsePublicServerUrl, parseServerUrl } from "../src/core/integrations/s
 import { redactError, redactEvent, redactText } from "../src/core/lib/redact.ts";
 import type { LibraryItem } from "../src/core/types/library.ts";
 import { seal, unseal, usableSecret } from "../worker/secret-box.ts";
-import { checkSeerr, getSeerrStatus, requestOnSeerr, SeerrError } from "../worker/seerr.ts";
+import {
+  checkSeerr,
+  getSeerrStatus,
+  listSeerrUsers,
+  requestOnSeerr,
+  SeerrError,
+} from "../worker/seerr.ts";
 
 let passed = 0;
 let failed = 0;
@@ -185,16 +192,36 @@ check(
   cleanConnection("jellyfin", { ...jellyfin, importedUntil: "hier" })?.importedUntil,
   null
 );
-const seerr = { url: "https://seerr.exemple.fr", apiKey: "cle" };
+const seerr = {
+  url: "https://seerr.exemple.fr",
+  apiKey: "cle",
+  userId: 7,
+  userName: "Léa",
+  active: true,
+};
 check("Seerr : relu tel quel", cleanConnection("seerr", { ...seerr, x: 1 }), seerr);
 check(
-  "Seerr refusé : adresse locale, clé impossible en en-tête",
+  "Seerr refusé : adresse locale, clé impossible en en-tête, compte pas choisi ou faux",
   [
     cleanConnection("seerr", { ...seerr, url: "http://192.168.1.10:5055" }),
     cleanConnection("seerr", { ...seerr, apiKey: "clé\nx: y" }),
+    cleanConnection("seerr", { ...seerr, userId: undefined }),
+    cleanConnection("seerr", { ...seerr, userId: "7" }),
+    cleanConnection("seerr", { ...seerr, userId: 0 }),
   ],
-  [null, null]
+  [null, null, null, null, null]
 );
+const unused = { ...seerr, active: false };
+for (const [name, integrations, expected] of [
+  ["rien de relié : Seerr d'abord", { jellyfin }, "seerr"],
+  ["Seerr seul", { seerr }, "seerr"],
+  ["Radarr seul", { radarr }, "arr"],
+  ["tout relié, Seerr choisi", { seerr, radarr, sonarr: radarr }, "seerr"],
+  ["tout relié, Radarr et Sonarr choisis", { seerr: unused, radarr }, "arr"],
+  ["Radarr et Sonarr choisis, pas encore reliés : Seerr sert encore", { seerr: unused }, "seerr"],
+] as const) {
+  check(`demandes : ${name}`, requestTarget(integrations), expected);
+}
 for (const [name, change] of [
   ["sans clé", { apiKey: "" }],
   ["adresse javascript:", { url: "javascript:alert(1)" }],
@@ -633,15 +660,32 @@ await withServer(
   }
 );
 
+// 1 : administrateur, à qui appartient la clé. 7 : compte choisi. 8 : compte sans
+// droit de demander. Le reste remplit deux pages.
+const seerrUsers = Array.from({ length: 130 }, (_, i) => ({
+  id: i + 1,
+  displayName: i === 129 ? "  " : `Compte ${i + 1}`,
+  email: `compte${i + 1}@exemple.fr`,
+}));
 const seerrRequests: Record<string, unknown>[] = [];
 await withServer(
   ({ url, method, headers, body }) => {
-    if (headers["x-api-key"] !== "cle") {
+    // Comme Seerr : au nom de l'administrateur, sauf si un autre compte est demandé.
+    const userId = Number(headers["x-api-user"] ?? 1);
+    if (headers["x-api-key"] !== "cle" || !seerrUsers.some(({ id }) => id === userId)) {
       return { status: 403, error: "accès refusé", __status: 403 };
     }
     switch (`${method} ${url.pathname}`) {
       case "GET /api/v1/auth/me":
-        return { id: 1, displayName: "admin" };
+        return { id: userId, displayName: `Compte ${userId}` };
+      case "GET /api/v1/user": {
+        const skip = Number(url.searchParams.get("skip"));
+        const take = Number(url.searchParams.get("take"));
+        return {
+          pageInfo: { results: seerrUsers.length },
+          results: seerrUsers.slice(skip, skip + take),
+        };
+      }
       case "GET /api/v1/movie/1":
         return { id: 1, mediaInfo: { status: 5 } };
       case "GET /api/v1/movie/2":
@@ -651,10 +695,10 @@ await withServer(
       case "GET /api/v1/tv/50":
         return { id: 50, mediaInfo: { status: 4 } };
       case "POST /api/v1/request":
-        if (body.mediaId === 3) {
-          return { message: "bloqué", __status: 403 };
+        if (body.mediaId === 3 || userId === 8) {
+          return { message: "bloqué, ou pas le droit", __status: 403 };
         }
-        seerrRequests.push(body);
+        seerrRequests.push({ ...body, requestedBy: userId });
         return { id: 1, status: 2 };
       case "GET /api/v1/movie/4":
         return "x".repeat(4_000_000);
@@ -662,16 +706,23 @@ await withServer(
         return { message: "introuvable", __status: 404 };
     }
   },
-  async (url) => {
-    const server = { url, apiKey: "cle" };
-    check("Seerr : clé acceptée", await failure(checkSeerr(server)), "aucune erreur");
+  async (url, calls) => {
+    const server = { ...seerr, url };
+    const users = await listSeerrUsers({ url, apiKey: "cle" });
     check(
-      "Seerr : clé refusée",
+      "Seerr : comptes lus avec la clé seule, toutes les pages, nom et numéro seulement",
+      [users.length, users[6], users.at(-1), calls.length, calls[0].headers["x-api-user"]],
+      [130, { id: 7, name: "Compte 7" }, { id: 130, name: "#130" }, 2, undefined]
+    );
+    check("Seerr : compte accepté", await failure(checkSeerr(server)), "aucune erreur");
+    check(
+      "Seerr : clé refusée, compte supprimé",
       [
-        await failure(checkSeerr({ url, apiKey: "non" })),
-        await failure(getSeerrStatus({ url, apiKey: "non" }, "movie", 1)),
+        await failure(listSeerrUsers({ url, apiKey: "non" })),
+        await failure(getSeerrStatus({ ...server, apiKey: "non" }, "movie", 1)),
+        await failure(checkSeerr({ ...server, userId: 999 })),
       ],
-      ["unauthorized", "unauthorized"]
+      ["unauthorized", "unauthorized", "unauthorized"]
     );
     check(
       "Seerr : état d'un titre",
@@ -684,11 +735,18 @@ await withServer(
     );
     check("Seerr : demande d'un film", await requestOnSeerr(server, "movie", 2), "processing");
     await requestOnSeerr(server, "tv", 50);
-    check("Seerr : corps des demandes", seerrRequests, [
-      { mediaType: "movie", mediaId: 2 },
-      { mediaType: "tv", mediaId: 50, seasons: "all" },
+    check("Seerr : demandes faites au nom du compte choisi", seerrRequests, [
+      { mediaType: "movie", mediaId: 2, requestedBy: 7 },
+      { mediaType: "tv", mediaId: 50, seasons: "all", requestedBy: 7 },
     ]);
-    check("Seerr : titre bloqué", await failure(requestOnSeerr(server, "movie", 3)), "refused");
+    check(
+      "Seerr : titre bloqué, compte sans droit de demander",
+      [
+        await failure(requestOnSeerr(server, "movie", 3)),
+        await failure(requestOnSeerr({ ...server, userId: 8 }, "movie", 2)),
+      ],
+      ["refused", "refused"]
+    );
     check(
       "Seerr : réponse démesurée abandonnée",
       await failure(getSeerrStatus(server, "movie", 4)),
@@ -698,11 +756,30 @@ await withServer(
   }
 );
 await withServer(
+  ({ url }) =>
+    url.pathname === "/api/v1/user"
+      ? { results: seerrUsers.slice(0, 100) }
+      : { id: 1, displayName: "admin" },
+  async (url, calls) => {
+    check(
+      "Seerr : version qui ignore le compte choisi refusée, plutôt que demander au nom de l'administrateur",
+      await failure(checkSeerr({ ...seerr, url })),
+      "unsupported"
+    );
+    calls.length = 0;
+    check(
+      "Seerr : nombre de comptes inconnu, une seule page lue",
+      [(await listSeerrUsers({ url, apiKey: "cle" })).length, calls.length],
+      [100, 1]
+    );
+  }
+);
+await withServer(
   () => ({ __status: 302, __location: "https://ailleurs.exemple.fr/" }),
   async (url, calls) => {
     check(
       "Seerr : redirection jamais suivie",
-      [await failure(checkSeerr({ url, apiKey: "cle" })), calls.length],
+      [await failure(listSeerrUsers({ url, apiKey: "cle" })), calls.length],
       ["unsupported", 1]
     );
   }
@@ -710,8 +787,8 @@ await withServer(
 check(
   "Seerr : serveur éteint, adresse de Seancy refusée",
   [
-    await failure(checkSeerr({ url: "http://127.0.0.1:1", apiKey: "cle" })),
-    await failure(checkSeerr({ url: "https://admin.seancy.com", apiKey: "cle" })),
+    await failure(listSeerrUsers({ url: "http://127.0.0.1:1", apiKey: "cle" })),
+    await failure(listSeerrUsers({ url: "https://admin.seancy.com", apiKey: "cle" })),
   ],
   ["offline", "unsupported"]
 );
