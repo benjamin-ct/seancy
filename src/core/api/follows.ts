@@ -1,6 +1,7 @@
 // Client des routes "suivre des profils" du Worker (voir worker/follows.ts
 // et handleFollow dans worker/index.ts). Même origine que l'app : le cookie
 // de session part automatiquement.
+import { titleLanguageHeader } from "./titles.ts";
 import type { FeedEntry, FollowCounts, ProfileSummary, TitleActivity } from "../types/social.ts";
 import type { MediaType } from "../types/tmdb.ts";
 
@@ -36,7 +37,11 @@ export async function getFollowList(
 }
 
 export async function getFeed(): Promise<FeedEntry[]> {
-  return (await request<{ entries: FeedEntry[] }>("/api/account/feed")).entries;
+  return (
+    await request<{ entries: FeedEntry[] }>("/api/account/feed", {
+      headers: titleLanguageHeader(),
+    })
+  ).entries;
 }
 
 export async function searchProfiles(query: string): Promise<ProfileSummary[]> {
