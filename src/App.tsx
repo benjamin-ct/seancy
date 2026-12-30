@@ -20,6 +20,7 @@ import { fadeIn } from "./shared/lib/motion.ts";
 import { hideInitialLoader } from "./core/initialLoader.ts";
 import ErrorBoundary from "./shared/components/ErrorBoundary/ErrorBoundary.tsx";
 import { ADMIN_ORIGIN, isAdminHost, isPublicHost } from "./core/lib/adminHost.ts";
+import { useAuth } from "./core/context/AuthContext.tsx";
 
 const NewReleases = lazy(() => import("./modules/new-releases/index.ts"));
 const ComingSoon = lazy(() => import("./modules/coming-soon/index.ts"));
@@ -60,6 +61,22 @@ function ToAdmin({ path = "" }: { path?: string }) {
   return null;
 }
 const NotFound = lazy(() => import("./modules/not-found/index.ts"));
+
+// Serveurs personnels reliés : à jour avec le compte, import Jellyfin en
+// arrière-plan. Rien à afficher : un échec de téléchargement (hors ligne) ne
+// doit pas remplacer l'app par l'écran d'erreur, il se rattrape à l'ouverture suivante.
+const IntegrationsSync = lazy(() =>
+  import("./core/context/IntegrationsSync.tsx").catch(() => ({ default: () => null }))
+);
+
+function SignedInIntegrations() {
+  const { status } = useAuth();
+  return status === "authenticated" ? (
+    <Suspense>
+      <IntegrationsSync />
+    </Suspense>
+  ) : null;
+}
 
 // Pendant le téléchargement d'une page : rien les 300 premières ms (cas
 // courant, le chunk arrive vite), puis un indicateur discret.
@@ -172,6 +189,7 @@ export default function App() {
       <InAppNotifications />
       <PullToRefresh />
       <MembersOnlyDialog />
+      <SignedInIntegrations />
     </>
   );
 }

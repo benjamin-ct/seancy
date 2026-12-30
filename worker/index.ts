@@ -81,6 +81,19 @@ import {
 import { computeAndStorePosterThumbhash } from "./images/posterThumbhash.ts";
 import { getTonightSuggestions, skipTonightSuggestion } from "./ai-suggestions.ts";
 import { isMediaType } from "../src/core/validation/mediaType.ts";
+import {
+  cleanConnection,
+  cleanSeerrServer,
+  INTEGRATION_NAMES,
+  isIntegrationName,
+} from "../src/core/integrations/connections.ts";
+import {
+  deleteIntegrationForUser,
+  getIntegrationsForUser,
+  setIntegrationForUser,
+} from "./integrations.ts";
+import { usableSecret } from "./secret-box.ts";
+import { checkSeerr, getSeerrStatus, listSeerrUsers, requestOnSeerr, SeerrError } from "./seerr.ts";
 import { sendPush, ExpiredSubscriptionError } from "./push.ts";
 import {
   isValidEmail,
@@ -1868,7 +1881,15 @@ async function handleExportAccount(request: Request, env: Env): Promise<Response
   if (!data) {
     return json({ error: "Non connecté." }, 401);
   }
-  return new Response(JSON.stringify(data, null, 2), {
+  // Serveurs reliés : leur adresse seulement. Un fichier téléchargé traîne,
+  // et les clés se retrouvent sur les serveurs eux-mêmes.
+  const secret = usableSecret(env.INTEGRATIONS_KEY);
+  const connected = secret ? await getIntegrationsForUser(env.DB, secret, user.id) : null;
+  const integrations = INTEGRATION_NAMES.flatMap((service) => {
+    const url = connected?.connections[service]?.url;
+    return url ? [{ service, url }] : [];
+  });
+  return new Response(JSON.stringify({ ...data, integrations }, null, 2), {
     status: 200,
     headers: {
       "content-type": "application/json; charset=utf-8",
@@ -2694,6 +2715,135 @@ async function handlePutFavoriteCountries(request: Request, env: Env): Promise<R
   await replaceFavoriteCountriesForUser(env.DB, user.id, countryCodes, merge);
   publishToUser(request, user.id, { type: "favorite-countries" });
   return json({ ok: true });
+}
+
+// Serveurs personnels reliés ------------------------------------------------
+//
+// Même garde IDOR que handleGetLibrary/handlePutLibrary : user.id vient
+// uniquement du cookie de session, jamais du corps de la requête.
+const INTEGRATIONS_UNAVAILABLE_RESPONSE = (): Response =>
+  json({ error: "Enregistrement des serveurs reliés pas encore réglé." }, 503);
+
+async function handleGetIntegrations(request: Request, env: Env): Promise<Response> {
+  const user = await requireUser(request, env);
+  if (user instanceof Response) {
+    return user;
+  }
+  const secret = usableSecret(env.INTEGRATIONS_KEY);
+  if (!secret) {
+    return INTEGRATIONS_UNAVAILABLE_RESPONSE();
+  }
+  return json(await getIntegrationsForUser(env.DB, secret, user.id));
+}
+
+// PUT relie ou modifie un serveur, DELETE le retire de tous les appareils.
+async function handleWriteIntegration(request: Request, env: Env, name: string): Promise<Response> {
+  const user = await requireUser(request, env);
+  if (user instanceof Response) {
+    return user;
+  }
+  if (!isIntegrationName(name)) {
+    return json({ error: "Service inconnu." }, 404);
+  }
+  if (
+    !(await checkBindingRateLimit(
+      env.LIBRARY_WRITE_RATE_LIMITER,
+      `integrations:user:${user.id}`,
+      new URL(request.url).hostname
+    ))
+  ) {
+    return RATE_LIMIT_RESPONSE();
+  }
+  if (request.method === "DELETE") {
+    await deleteIntegrationForUser(env.DB, user.id, name);
+  } else {
+    const secret = usableSecret(env.INTEGRATIONS_KEY);
+    if (!secret) {
+      return INTEGRATIONS_UNAVAILABLE_RESPONSE();
+    }
+    if (writeBodyTooLarge(request)) {
+      return BODY_TOO_LARGE_RESPONSE();
+    }
+    const connection = cleanConnection(name, await readJsonObject(request));
+    if (!connection) {
+      return json({ error: "Serveur invalide." }, 400);
+    }
+    await setIntegrationForUser(env.DB, secret, user.id, name, connection);
+  }
+  // Sans payload : une clé ne circule que dans la réponse à l'appareil qui la demande.
+  publishToUser(request, user.id, { type: "integrations" });
+  return json({ ok: true });
+}
+
+// Seerr, appelé par le Worker (voir worker/seerr.ts) :
+//  - POST …/users : essaie l'adresse et la clé saisies, et donne les comptes du
+//    serveur, pour que l'utilisateur dise lequel est le sien ;
+//  - POST …/check : essaie le compte choisi, avant d'enregistrer le serveur ;
+//  - GET …/title et POST …/request : état et demande d'un titre, avec le serveur
+//    enregistré sur le compte.
+// En cas d'échec, `kind` dit lequel (SeerrErrorKind) : le message est traduit
+// côté navigateur.
+async function handleSeerr(request: Request, env: Env, action: string): Promise<Response> {
+  const user = await requireUser(request, env);
+  if (user instanceof Response) {
+    return user;
+  }
+  const url = new URL(request.url);
+  if (
+    !(await checkBindingRateLimit(
+      env.LIBRARY_WRITE_RATE_LIMITER,
+      `seerr:user:${user.id}`,
+      url.hostname
+    ))
+  ) {
+    return RATE_LIMIT_RESPONSE();
+  }
+  const secret = usableSecret(env.INTEGRATIONS_KEY);
+  if (!secret) {
+    return json({ kind: "notSaved" }, 503);
+  }
+  if (writeBodyTooLarge(request)) {
+    return BODY_TOO_LARGE_RESPONSE();
+  }
+  const body = request.method === "POST" ? await readJsonObject(request) : null;
+  try {
+    if (action === "users") {
+      const server = body && cleanSeerrServer(body);
+      if (!server) {
+        return json({ kind: "unsupported" }, 400);
+      }
+      return json({ users: await listSeerrUsers(server) });
+    }
+    if (action === "check") {
+      const server = cleanConnection("seerr", body);
+      if (!server) {
+        return json({ kind: "unsupported" }, 400);
+      }
+      await checkSeerr(server);
+      return json({ ok: true });
+    }
+    const mediaType = body ? body.mediaType : url.searchParams.get("mediaType");
+    const tmdbId = Number(body ? body.tmdbId : url.searchParams.get("tmdbId"));
+    if (!isMediaType(mediaType) || !Number.isSafeInteger(tmdbId) || tmdbId <= 0) {
+      return json({ error: "Titre invalide." }, 400);
+    }
+    const { seerr } = (await getIntegrationsForUser(env.DB, secret, user.id)).connections;
+    if (!seerr) {
+      return json({ kind: "notSaved" }, 404);
+    }
+    const status = await (action === "request" ? requestOnSeerr : getSeerrStatus)(
+      seerr,
+      mediaType,
+      tmdbId
+    );
+    return json({ status });
+  } catch (err) {
+    // Serveur de l'utilisateur en cause, pas Seancy : rien à journaliser.
+    if (err instanceof SeerrError) {
+      return json({ kind: err.kind }, 502);
+    }
+    throw err;
+  }
 }
 
 // Langue d'interface synchronisée par compte -------------------------------
@@ -3674,6 +3824,22 @@ async function routeRequest(
 
   if (url.pathname === "/api/favorite-countries" && request.method === "PUT") {
     return handlePutFavoriteCountries(request, env);
+  }
+
+  if (url.pathname === "/api/integrations" && request.method === "GET") {
+    return handleGetIntegrations(request, env);
+  }
+
+  const integrationMatch = url.pathname.match(/^\/api\/integrations\/([a-z]+)$/);
+  if (integrationMatch && (request.method === "PUT" || request.method === "DELETE")) {
+    return handleWriteIntegration(request, env, integrationMatch[1]);
+  }
+
+  const seerrMatch = url.pathname.match(
+    /^\/api\/integrations\/seerr\/(users|check|title|request)$/
+  );
+  if (seerrMatch && request.method === (seerrMatch[1] === "title" ? "GET" : "POST")) {
+    return handleSeerr(request, env, seerrMatch[1]);
   }
 
   if (url.pathname === "/api/locale" && request.method === "GET") {

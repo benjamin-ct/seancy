@@ -44,6 +44,7 @@ export type SyncResource =
   | "favorite-countries"
   | "locale"
   | "region"
+  | "integrations"
   | "display-name"
   // Notification in-app (sorties...) — voir worker/notify.ts.
   | "notification";

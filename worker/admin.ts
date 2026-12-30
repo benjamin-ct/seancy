@@ -16,6 +16,7 @@ import { cloudflareAlerts } from "./quota-alerts.ts";
 import * as Sentry from "@sentry/cloudflare";
 import { logError } from "./logger.ts";
 import { ExpiredSubscriptionError, sendPush } from "./push.ts";
+import { usableSecret } from "./secret-box.ts";
 import { vapidProblem } from "./vapid.ts";
 import { runDailyCheck } from "./scheduled.ts";
 import { syncPopularTitles } from "./search-index.ts";
@@ -123,6 +124,11 @@ export function siteConfig(env: Env): ConfigGroup {
         name: "reCAPTCHA",
         ok: has(env.RECAPTCHA_SECRET_KEY),
         help: "secret RECAPTCHA_SECRET_KEY",
+      },
+      {
+        name: "Serveurs reliés sur le compte",
+        ok: has(usableSecret(env.INTEGRATIONS_KEY)),
+        help: "secret INTEGRATIONS_KEY (32 caractères au moins)",
       },
       {
         name: "Connexion Google",

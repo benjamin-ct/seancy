@@ -15,6 +15,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: "compte", icon: "user" },
   { id: "confidentialite", icon: "lock" },
   { id: "plateformes", icon: "grid" },
+  { id: "integrations", icon: "link" },
   { id: "recommandations", icon: "target" },
   { id: "notifications", icon: "bell" },
   { id: "affichage", icon: "sliders" },

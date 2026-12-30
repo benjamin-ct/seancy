@@ -9,6 +9,8 @@
 // Le SDK est chargé à la demande (`import()`), une fois le DSN connu : il
 // n'alourdit plus le bundle initial, et n'est jamais téléchargé sans DSN
 // (audit H6).
+import { redactError, redactEvent, redactText } from "./lib/redact.ts";
+
 type SentryModule = typeof import("./sentryClient.ts");
 
 let sentryInitPromise: Promise<void> | null = null;
@@ -37,6 +39,14 @@ function getEnvironmentName(hostname: string): "production" | "preprod" | "previ
   return "preview";
 }
 
+function isOwnUrl(url: unknown): boolean {
+  try {
+    return new URL(String(url), window.location.origin).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 export function ensureSentryInit(): Promise<void> {
   if (!sentryInitPromise) {
     sentryInitPromise = fetch("/api/sentry-dsn")
@@ -53,6 +63,19 @@ export function ensureSentryInit(): Promise<void> {
             tracesSampleRate: 0,
             environment: getEnvironmentName(window.location.hostname),
             initialScope: { tags: { source: "app" } },
+            // Sentry note les dernières requêtes faites avant une erreur. On
+            // ne garde que celles vers Seancy : l'adresse d'un serveur
+            // personnel (core/integrations/) ne doit pas quitter l'appareil.
+            beforeBreadcrumb: (breadcrumb) =>
+              (breadcrumb.category === "fetch" || breadcrumb.category === "xhr") &&
+              !isOwnUrl(breadcrumb.data?.url)
+                ? null
+                : breadcrumb,
+            // Erreurs non interceptées comprises : aucune clé ni jeton ne part.
+            beforeSend(event) {
+              redactEvent(event);
+              return event;
+            },
           });
           sentry = module;
         }
@@ -80,13 +103,17 @@ function withSentry(send: (module: SentryModule) => void): void {
   });
 }
 
-export function logError(message: string, err: unknown): void {
+export function logError(rawMessage: string, rawErr: unknown): void {
+  const message = redactText(rawMessage);
+  const err = redactError(rawErr);
   console.error(message, err);
   const error = err instanceof Error ? err : new Error(`${message}: ${String(err)}`);
   withSentry((module) => module.captureException(error));
 }
 
-export function logWarn(message: string, err?: unknown): void {
+export function logWarn(rawMessage: string, rawErr?: unknown): void {
+  const message = redactText(rawMessage);
+  const err = redactError(rawErr);
   console.warn(message, err);
   const text = err ? `${message} ${String(err)}` : message;
   // Sentry.logger (feature Logs), pas captureMessage (feature Issues) : un

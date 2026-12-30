@@ -50,6 +50,10 @@ export default function PrivacyPolicyPage() {
             {t("privacyPolicyPage.dataCollected.push.text")}
           </li>
           <li>
+            <strong>{t("privacyPolicyPage.dataCollected.personalServers.label")}</strong>
+            {t("privacyPolicyPage.dataCollected.personalServers.text")}
+          </li>
+          <li>
             <strong>{t("privacyPolicyPage.dataCollected.technical.label")}</strong>
             {t("privacyPolicyPage.dataCollected.technical.text")}
           </li>
